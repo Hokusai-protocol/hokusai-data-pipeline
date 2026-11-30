@@ -57,6 +57,8 @@ class MyArm:
 - Arm 3 is registered as `hok-3027-frontier-llm`. It also needs
   `ANTHROPIC_API_KEY` and `HOK3027_MAX_USD`, and the `anthropic` package from
   `requirements-arbiter.txt`; see `hok-3027-frontier-llm-arm.md`.
+- Arm 5 is registered as `hok-3028-rework-risk`. It needs `--content-root` set
+  to the corpus root and no extra packages; see `hok-3028-arm-5.md`.
 
 ## Running it
 
