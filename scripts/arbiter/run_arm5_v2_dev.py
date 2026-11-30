@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.arbiter.eval_arm5_dev import development_rows  # noqa: E402
 from src.arbiter import llm_arm as la  # noqa: E402
+from src.arbiter import llm_batch  # noqa: E402
 from src.arbiter import rework_risk_v2_arm as v2  # noqa: E402
 
 CORPUS = "~/hokusai-data/arbiter-corpus"
@@ -51,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--cap-usd", type=float, required=True, help="most the cache may ever cost")
     p.add_argument("--limit", type=int, help="ask about at most this many rows (a trial run)")
     p.add_argument("--workers", type=int, default=8)
+    p.add_argument("--batch", action="store_true", help="use the Batches API: half price, slower")
     p.add_argument("--dry-run", action="store_true", help="count and estimate; ask nothing")
     args = p.parse_args(argv)
 
@@ -87,6 +89,15 @@ def main(argv: list[str] | None = None) -> int:
     if room <= 0:
         print("The cap is reached: nothing was asked.", file=sys.stderr)
         return 1
+
+    if args.batch:
+        stats = llm_batch.run(
+            todo, corpus_root=corpus, cache=cache, max_usd=room, workers=args.workers
+        )
+        stats["usd"] = round(stats["usd"], 2)
+        stats["spent_usd_total"] = round(v2.spent_usd(cache), 2)
+        print(json.dumps(stats))
+        return 1 if stats["stopped"] or stats["failed"] else 0
 
     started = time.monotonic()
 

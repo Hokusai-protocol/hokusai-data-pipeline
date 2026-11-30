@@ -45,6 +45,7 @@ from sklearn.model_selection import GroupKFold
 
 from src.arbiter import jev_questions as jq
 from src.arbiter import llm_arm as la
+from src.arbiter import llm_batch
 from src.arbiter.baselines import _numeric
 
 ARM_ID = "hok-3028-rework-risk-v2"
@@ -57,6 +58,7 @@ MAX_USD_VARIABLE = "HOK3028_V2_MAX_USD"
 CACHE_VARIABLE = "HOK3028_V2_CACHE"
 REUSE_VARIABLE = "HOK3028_V2_REUSE"
 OFFLINE_VARIABLE = "HOK3028_V2_OFFLINE"
+BATCH_VARIABLE = "HOK3028_V2_BATCH"
 DEFAULT_CACHE = "~/.hokusai-private/hok-3028-arm5-v2/llm-scores.jsonl"
 # Arm 3's caches hold answers to the same request, so they are read and never written.
 DEFAULT_REUSE = (
@@ -201,7 +203,7 @@ def read_answers(caches: Sequence[Path]) -> dict[tuple[str, int], np.ndarray | N
 
 
 def spent_usd(cache: Path) -> float:
-    """Return the listed price of every request recorded in ``cache``, answered or not."""
+    """Return what every request recorded in ``cache`` cost, answered or not."""
     total = 0.0
     if cache.exists():
         with open(cache) as f:
@@ -210,7 +212,7 @@ def spent_usd(cache: Path) -> float:
                     record = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                total += la.cost_usd(record.get("usage", {}))
+                total += llm_batch.cost_usd(record)  # batch records are billed at half
     return total
 
 
@@ -228,12 +230,14 @@ class Reader:
         reuse: Sequence[Path] = (),
         max_usd: float | None,
         offline: bool = False,
+        batch: bool = False,
         client_factory: Callable[[], Any] = la.LlmClient,
     ) -> None:
         self.cache = cache
         self.reuse = tuple(reuse)
         self.max_usd = max_usd
         self.offline = offline
+        self.batch = batch
         self.client_factory = client_factory
         self.spent = 0.0
 
@@ -245,7 +249,8 @@ class Reader:
         if missing.any() and not self.offline:
             if self.max_usd is None:
                 raise ValueError(f"Set {MAX_USD_VARIABLE}: the most this arm may spend on requests")
-            stats = la.run(
+            ask = llm_batch.run if self.batch else la.run
+            stats = ask(
                 rows[missing],
                 corpus_root=corpus_root,
                 cache=self.cache,
@@ -253,7 +258,8 @@ class Reader:
                 client_factory=self.client_factory,
             )
             self.spent += stats["usd"]
-            if stats["stopped"] or stats["scored"] + stats["unscorable"] < stats["to_score"]:
+            settled = stats["scored"] + stats["unscorable"]
+            if stats["stopped"] or settled < stats["to_score"]:
                 # Part of the rows is not the arm's answer. The cache keeps what is done.
                 raise RuntimeError(f"{ARM_ID} stopped early ({stats['stopped']}); run it again")
             found = read_answers([*self.reuse, self.cache])
@@ -456,6 +462,9 @@ class ReworkRiskV2Arm:
     and ``HOK3028_V2_MAX_USD``: there is no default spend. Answers go to
     ``HOK3028_V2_CACHE``; arm 3's caches (``HOK3028_V2_REUSE``) are read first.
 
+    ``HOK3028_V2_BATCH=1`` asks through the Message Batches API: the same request at
+    half the price, answered within a day instead of at once.
+
     ``HOK3028_V2_OFFLINE=1`` makes no request: a row with no cached answer gets
     the fallback. That is for rehearsing the plumbing only, so the arm then
     reports the rehearsal-only version, which the runner refuses on the sealed
@@ -463,8 +472,8 @@ class ReworkRiskV2Arm:
     """
 
     arm_id = ARM_ID
-    # USD per row not yet cached, at arm 3's measured development mean (HOK-3027: 67.42 USD for
-    # 1,800 requests). A random sample runs a little lower: that sample was richer in positives.
+    # USD per row not yet cached, at list price. Measured on development rows: see
+    # docs/arbiter/hok-3028-arm-5-v2.md. With HOK3028_V2_BATCH=1 the price is half of this.
     expected_usd_per_row = 0.037
 
     def __init__(self, reader: Reader | None = None, config: Config = FROZEN) -> None:
@@ -502,6 +511,7 @@ class ReworkRiskV2Arm:
                 reuse=_paths(reuse),
                 max_usd=None if offline else float(os.environ[MAX_USD_VARIABLE]),
                 offline=offline,
+                batch=os.environ.get(BATCH_VARIABLE, "") not in ("", "0"),
             )
         return self._reader.read(rows, Path(context.content_root))
 
