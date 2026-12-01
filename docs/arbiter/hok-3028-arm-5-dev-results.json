@@ -1,0 +1,560 @@
+{
+  "all": {
+    "arms": {
+      "jit_gbm": {
+        "macro_average_precision": 0.0382,
+        "macro_brier": 0.0171,
+        "macro_ece": 0.0185,
+        "macro_top_decile_capture": 0.225,
+        "per_repo_brier": {
+          "max": 0.0354,
+          "median": 0.0133,
+          "min": 0.0061,
+          "p25": 0.0121,
+          "p75": 0.0198,
+          "repos": 12
+        },
+        "per_repo_ece": {
+          "max": 0.0254,
+          "median": 0.0187,
+          "min": 0.0085,
+          "p25": 0.0156,
+          "p75": 0.0229,
+          "repos": 12
+        },
+        "per_repo_top_decile_capture": {
+          "max": 0.451,
+          "median": 0.2117,
+          "min": 0.0476,
+          "p25": 0.1606,
+          "p75": 0.276,
+          "repos": 12
+        },
+        "pooled_auc": 0.6012,
+        "pooled_top_decile_capture": 0.1805
+      },
+      "jit_lr": {
+        "macro_average_precision": 0.0412,
+        "macro_brier": 0.0169,
+        "macro_ece": 0.0166,
+        "macro_top_decile_capture": 0.2245,
+        "per_repo_brier": {
+          "max": 0.0356,
+          "median": 0.0129,
+          "min": 0.0057,
+          "p25": 0.0119,
+          "p75": 0.0198,
+          "repos": 12
+        },
+        "per_repo_ece": {
+          "max": 0.0248,
+          "median": 0.0179,
+          "min": 0.0089,
+          "p25": 0.0133,
+          "p75": 0.0193,
+          "repos": 12
+        },
+        "per_repo_top_decile_capture": {
+          "max": 0.451,
+          "median": 0.2315,
+          "min": 0.0476,
+          "p25": 0.1432,
+          "p75": 0.2705,
+          "repos": 12
+        },
+        "pooled_auc": 0.6072,
+        "pooled_top_decile_capture": 0.1914
+      },
+      "rework_risk": {
+        "macro_average_precision": 0.0426,
+        "macro_brier": 0.0166,
+        "macro_ece": 0.0155,
+        "macro_top_decile_capture": 0.2507,
+        "per_repo_brier": {
+          "max": 0.0353,
+          "median": 0.0128,
+          "min": 0.0058,
+          "p25": 0.0118,
+          "p75": 0.0189,
+          "repos": 12
+        },
+        "per_repo_ece": {
+          "max": 0.0215,
+          "median": 0.0146,
+          "min": 0.0091,
+          "p25": 0.0124,
+          "p75": 0.0197,
+          "repos": 12
+        },
+        "per_repo_top_decile_capture": {
+          "max": 0.5098,
+          "median": 0.2456,
+          "min": 0.0952,
+          "p25": 0.1447,
+          "p75": 0.322,
+          "repos": 12
+        },
+        "pooled_auc": 0.6153,
+        "pooled_top_decile_capture": 0.1833
+      },
+      "rework_risk.text_only": {
+        "macro_average_precision": 0.0337,
+        "macro_top_decile_capture": 0.2271,
+        "per_repo_top_decile_capture": {
+          "max": 0.3725,
+          "median": 0.2124,
+          "min": 0.027,
+          "p25": 0.1772,
+          "p75": 0.2879,
+          "repos": 12
+        },
+        "pooled_auc": 0.6017,
+        "pooled_top_decile_capture": 0.1649
+      },
+      "trivial.feature.author.repo_commits_prior": {
+        "macro_average_precision": 0.0174,
+        "macro_top_decile_capture": 0.0857,
+        "per_repo_top_decile_capture": {
+          "max": 0.1364,
+          "median": 0.083,
+          "min": 0.0335,
+          "p25": 0.0686,
+          "p75": 0.1054,
+          "repos": 12
+        },
+        "pooled_auc": 0.4845,
+        "pooled_top_decile_capture": 0.0643
+      },
+      "trivial.feature.history.file_commits_90d": {
+        "macro_average_precision": 0.0249,
+        "macro_top_decile_capture": 0.1249,
+        "per_repo_top_decile_capture": {
+          "max": 0.2731,
+          "median": 0.1271,
+          "min": 0.0,
+          "p25": 0.0793,
+          "p75": 0.1638,
+          "repos": 12
+        },
+        "pooled_auc": 0.568,
+        "pooled_top_decile_capture": 0.1057
+      },
+      "trivial.feature.shape.files_touched": {
+        "macro_average_precision": 0.0269,
+        "macro_top_decile_capture": 0.1664,
+        "per_repo_top_decile_capture": {
+          "max": 0.2727,
+          "median": 0.176,
+          "min": 0.0541,
+          "p25": 0.1071,
+          "p75": 0.2189,
+          "repos": 12
+        },
+        "pooled_auc": 0.6204,
+        "pooled_top_decile_capture": 0.1995
+      },
+      "trivial.feature.shape.loc_touched": {
+        "macro_average_precision": 0.028,
+        "macro_top_decile_capture": 0.1692,
+        "per_repo_top_decile_capture": {
+          "max": 0.2745,
+          "median": 0.1902,
+          "min": 0.0,
+          "p25": 0.131,
+          "p75": 0.2045,
+          "repos": 12
+        },
+        "pooled_auc": 0.622,
+        "pooled_top_decile_capture": 0.1725
+      },
+      "trivial_lr": {
+        "macro_average_precision": 0.0285,
+        "macro_top_decile_capture": 0.1725,
+        "per_repo_top_decile_capture": {
+          "max": 0.2941,
+          "median": 0.1669,
+          "min": 0.0,
+          "p25": 0.1342,
+          "p75": 0.2249,
+          "repos": 12
+        },
+        "pooled_auc": 0.5489,
+        "pooled_top_decile_capture": 0.1259
+      }
+    },
+    "paired": {
+      "arm5_minus_jit_gbm": {
+        "brier_difference_ci95": [
+          -0.0008,
+          -0.0002
+        ],
+        "ci95": [
+          -0.0057,
+          0.0567
+        ],
+        "difference": 0.0257,
+        "ece_difference_ci95": [
+          -0.0058,
+          -0.0001
+        ],
+        "per_repo_difference": {
+          "max": 0.0633,
+          "median": 0.0417,
+          "min": -0.0541,
+          "p25": 0.0,
+          "p75": 0.0476,
+          "repos": 12
+        },
+        "repos": 12,
+        "repos_arm5_higher": 8
+      },
+      "arm5_minus_jit_lr": {
+        "brier_difference_ci95": [
+          -0.0006,
+          -0.0
+        ],
+        "ci95": [
+          -0.0081,
+          0.0681
+        ],
+        "difference": 0.0261,
+        "ece_difference_ci95": [
+          -0.0039,
+          0.0015
+        ],
+        "per_repo_difference": {
+          "max": 0.0952,
+          "median": 0.0383,
+          "min": -0.027,
+          "p25": -0.0086,
+          "p75": 0.0564,
+          "repos": 12
+        },
+        "repos": 12,
+        "repos_arm5_higher": 7
+      },
+      "arm5_minus_rework_risk.text_only": {
+        "ci95": [
+          -0.0234,
+          0.072
+        ],
+        "difference": 0.0236,
+        "per_repo_difference": {
+          "max": 0.1373,
+          "median": 0.0215,
+          "min": -0.0952,
+          "p25": -0.0085,
+          "p75": 0.0589,
+          "repos": 12
+        },
+        "repos": 12,
+        "repos_arm5_higher": 7
+      },
+      "arm5_minus_trivial.feature.author.repo_commits_prior": {
+        "ci95": [
+          0.0913,
+          0.249
+        ],
+        "difference": 0.165,
+        "per_repo_difference": {
+          "max": 0.4501,
+          "median": 0.1583,
+          "min": 0.0,
+          "p25": 0.0601,
+          "p75": 0.2297,
+          "repos": 12
+        },
+        "repos": 12,
+        "repos_arm5_higher": 11
+      },
+      "arm5_minus_trivial.feature.history.file_commits_90d": {
+        "ci95": [
+          0.0582,
+          0.203
+        ],
+        "difference": 0.1257,
+        "per_repo_difference": {
+          "max": 0.3725,
+          "median": 0.0855,
+          "min": 0.027,
+          "p25": 0.0414,
+          "p75": 0.1446,
+          "repos": 12
+        },
+        "repos": 12,
+        "repos_arm5_higher": 12
+      },
+      "arm5_minus_trivial.feature.shape.files_touched": {
+        "ci95": [
+          0.0287,
+          0.1514
+        ],
+        "difference": 0.0842,
+        "per_repo_difference": {
+          "max": 0.3137,
+          "median": 0.0498,
+          "min": 0.0,
+          "p25": 0.0205,
+          "p75": 0.0952,
+          "repos": 12
+        },
+        "repos": 12,
+        "repos_arm5_higher": 10
+      },
+      "arm5_minus_trivial.feature.shape.loc_touched": {
+        "ci95": [
+          0.0329,
+          0.1323
+        ],
+        "difference": 0.0814,
+        "per_repo_difference": {
+          "max": 0.2353,
+          "median": 0.0627,
+          "min": 0.0,
+          "p25": 0.0243,
+          "p75": 0.1179,
+          "repos": 12
+        },
+        "repos": 12,
+        "repos_arm5_higher": 11
+      },
+      "arm5_minus_trivial_lr": {
+        "ci95": [
+          0.0259,
+          0.1252
+        ],
+        "difference": 0.0782,
+        "per_repo_difference": {
+          "max": 0.2157,
+          "median": 0.0791,
+          "min": -0.013,
+          "p25": 0.0148,
+          "p75": 0.1124,
+          "repos": 12
+        },
+        "repos": 12,
+        "repos_arm5_higher": 9
+      }
+    },
+    "positives": 1740,
+    "repos": 12,
+    "rows": 88158
+  },
+  "arm4_sample": {
+    "arms": {
+      "jev_steelman": {
+        "macro_average_precision": 0.0502,
+        "macro_brier": 0.017,
+        "macro_ece": 0.0167,
+        "macro_top_decile_capture": 0.2268,
+        "per_repo_brier": {
+          "max": 0.0345,
+          "median": 0.0124,
+          "min": 0.0075,
+          "p25": 0.0102,
+          "p75": 0.0215,
+          "repos": 12
+        },
+        "per_repo_ece": {
+          "max": 0.0271,
+          "median": 0.0158,
+          "min": 0.0061,
+          "p25": 0.0132,
+          "p75": 0.0212,
+          "repos": 12
+        },
+        "per_repo_top_decile_capture": {
+          "max": 0.5,
+          "median": 0.2463,
+          "min": 0.0,
+          "p25": 0.12,
+          "p75": 0.3226,
+          "repos": 12
+        },
+        "pooled_auc": 0.6792,
+        "pooled_top_decile_capture": 0.2337
+      },
+      "jit_gbm": {
+        "macro_average_precision": 0.0527,
+        "macro_brier": 0.0173,
+        "macro_ece": 0.0218,
+        "macro_top_decile_capture": 0.1902,
+        "per_repo_brier": {
+          "max": 0.0344,
+          "median": 0.0125,
+          "min": 0.0087,
+          "p25": 0.0109,
+          "p75": 0.0211,
+          "repos": 12
+        },
+        "per_repo_ece": {
+          "max": 0.0418,
+          "median": 0.0192,
+          "min": 0.0088,
+          "p25": 0.0163,
+          "p75": 0.0267,
+          "repos": 12
+        },
+        "per_repo_top_decile_capture": {
+          "max": 0.5,
+          "median": 0.1467,
+          "min": 0.0,
+          "p25": 0.0,
+          "p75": 0.3045,
+          "repos": 12
+        },
+        "pooled_auc": 0.6127,
+        "pooled_top_decile_capture": 0.1418
+      },
+      "rework_risk": {
+        "macro_average_precision": 0.0557,
+        "macro_brier": 0.0168,
+        "macro_ece": 0.0211,
+        "macro_top_decile_capture": 0.2699,
+        "per_repo_brier": {
+          "max": 0.0346,
+          "median": 0.0121,
+          "min": 0.0077,
+          "p25": 0.0099,
+          "p75": 0.021,
+          "repos": 12
+        },
+        "per_repo_ece": {
+          "max": 0.0394,
+          "median": 0.0208,
+          "min": 0.0108,
+          "p25": 0.0171,
+          "p75": 0.0236,
+          "repos": 12
+        },
+        "per_repo_top_decile_capture": {
+          "max": 0.75,
+          "median": 0.2,
+          "min": 0.0,
+          "p25": 0.1,
+          "p75": 0.3907,
+          "repos": 12
+        },
+        "pooled_auc": 0.6301,
+        "pooled_top_decile_capture": 0.1609
+      }
+    },
+    "note": "rows of arm 4's random development sample that fall in the evaluation period",
+    "paired": {
+      "arm5_minus_jev_steelman": {
+        "brier_difference_ci95": [
+          -0.0011,
+          0.0001
+        ],
+        "ci95": [
+          -0.0919,
+          0.1647
+        ],
+        "difference": 0.0431,
+        "ece_difference_ci95": [
+          0.0008,
+          0.0074
+        ],
+        "per_repo_difference": {
+          "max": 0.375,
+          "median": 0.0259,
+          "min": -0.5,
+          "p25": -0.0167,
+          "p75": 0.2,
+          "repos": 12
+        },
+        "repos": 12,
+        "repos_arm5_higher": 7
+      },
+      "arm5_minus_jit_gbm": {
+        "brier_difference_ci95": [
+          -0.0011,
+          0.0001
+        ],
+        "ci95": [
+          -0.0274,
+          0.1406
+        ],
+        "difference": 0.0797,
+        "ece_difference_ci95": [
+          -0.0052,
+          0.0023
+        ],
+        "per_repo_difference": {
+          "max": 0.25,
+          "median": 0.0602,
+          "min": 0.0,
+          "p25": 0.0,
+          "p75": 0.1133,
+          "repos": 12
+        },
+        "repos": 12,
+        "repos_arm5_higher": 8
+      }
+    },
+    "positives": 261,
+    "repos": 12,
+    "rows": 13022
+  },
+  "arm_id": "hok-3028-rework-risk",
+  "arm_version": "rework-risk/0.1.0",
+  "bootstrap": {
+    "resamples": 2000,
+    "seed": 0
+  },
+  "by_encoder_training_cutoff": {
+    "note": "The frozen arm has no pretrained part: its text input is a fixed hash of word counts, so no merge can be inside a training cutoff and there is nothing to split. The encoder that was tried and dropped is recorded in hok-3028-arm-5.md.",
+    "pretrained_encoder": null
+  },
+  "calibrator": {
+    "median_over_folds": [
+      0.7187,
+      -0.9484
+    ],
+    "min_slope_over_folds": 0.4754,
+    "order": [
+      "slope",
+      "intercept"
+    ]
+  },
+  "chance_top_decile_capture": 0.1,
+  "folds": {
+    "development_repos": 12,
+    "eval_from": "2026-02-01",
+    "eval_until": "2026-08-01",
+    "rule": "leave one development repo out; train on the others' rows with as_of + horizon <= eval_from; evaluate the held-out repo in [eval_from, eval_until)"
+  },
+  "frozen_sha256": "c3c5717c8ace8ae4e0971831b9a4dff004a3c57e09751eb22656ce930ce8d12e",
+  "issue": "HOK-3028",
+  "target": {
+    "definition_version": "cr-0.2.0",
+    "horizon_days": 30
+  },
+  "text": {
+    "blocks": {
+      "added": [
+        262144,
+        1,
+        "(?u)\\b[A-Za-z_][A-Za-z0-9_]+\\b"
+      ],
+      "paths": [
+        65536,
+        1,
+        "(?u)[A-Za-z0-9_]+"
+      ],
+      "prose": [
+        262144,
+        2,
+        "(?u)\\b[A-Za-z_][A-Za-z0-9_]+\\b"
+      ],
+      "removed": [
+        262144,
+        1,
+        "(?u)\\b[A-Za-z_][A-Za-z0-9_]+\\b"
+      ]
+    },
+    "diff_budget_chars": 40000,
+    "state_version": "jev-state/0.1.0",
+    "text_version": "rr-text/0.1.0"
+  }
+}
