@@ -123,6 +123,122 @@ A 100-row pilot, 1.25 USD:
 At 0.0125 USD a PR, Kimi through this route would save 20% against the frontier
 reader through batches (0.016) and 60% against its list price (0.031).
 
+## Two-stage cascade
+
+A follow-up analysis from the cached scores: no model request, no spend, and
+nothing fitted. A cheap first stage scores every PR. The frontier reader
+rescores only the PRs the first stage ranks highest in their repo. This is an
+analysis on development data, not a frozen model. A cascade that ships would be
+a later version with its own change-log entry.
+
+### Verdicts
+
+The rule was fixed before any cascade number was computed. A cascade is
+"viable" at a share if its macro top-decile capture is within 3 points of the
+full frontier reader's (39.4%) and the lower bound of the paired 95% interval
+(cascade minus frontier) is above −8 points. Only shares up to 50% decide.
+
+| First stage | Verdict | Smallest viable share | Capture there | Difference (95% interval) | USD a PR there |
+| --- | --- | --- | --- | --- | --- |
+| GLM 5.3 Flash, stacked | **Viable** | 40% | 37.2% | −2.2 pp (−6.6 to +2.5) | 0.0068 |
+| `claude-haiku-5-5`, stacked | **Viable** | 40% | 36.5% | −2.9 pp (−6.1 to +1.5) | 0.0069 |
+| Arm 2 `jit_gbm` (free) | **Viable** | 50% | 36.8% | −2.6 pp (−6.8 to +4.4) | 0.0080 |
+
+The cheapest viable configuration is GLM with 40% escalated: 0.0068 USD a PR
+against 0.016 for the frontier reader on every PR, both with the frontier
+reader through batches. At list price it is 0.0128 against 0.031.
+
+Read this with three cautions:
+
+- **The cheap reader adds little.** A free first stage is viable at 50% for
+  0.0080 USD a PR. GLM saves 0.0012 USD a PR over that.
+- **The share was picked on the rows it is judged on.** Six shares were tried
+  per first stage, and Haiku passes at 40% by 0.1 point. A share chosen for a
+  later version should be confirmed on rows this analysis did not use.
+- **The cost is probably understated.** It prices an escalated PR as an average
+  one. Escalated PRs are not average: for the frontier reader a positive costs
+  0.049 USD at list price against 0.031 for a random row.
+
+### Results by share
+
+3,844 held-out rows (1,728 positives, 12 repos), standing for about 86,500 PRs
+by weight. "Recall" is the weighted share of positives inside the escalated
+set, averaged over repos: the ceiling on what the cascade can capture. "Rows"
+is the unweighted number of held-out rows escalated. Cost is first-stage cost
+plus share times 0.016 (batch) or 0.031 (list).
+
+**GLM 5.3 Flash, stacked score** (alone: 30.0%, 0.0004 USD a PR)
+
+| Share | Capture | Cascade minus frontier | Recall | Rows | USD batch / list | Brier | ECE | Viable |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10% | 29.1% | −10.3 pp (−15.4 to −0.4) | 30.0% | 750 | 0.0020 / 0.0035 | 0.0162 | 0.0120 | no |
+| 20% | 33.9% | −5.5 pp (−10.7 to +1.2) | 46.8% | 1,224 | 0.0036 / 0.0066 | 0.0161 | 0.0112 | no |
+| 30% | 34.1% | −5.3 pp (−9.4 to +0.4) | 58.3% | 1,651 | 0.0052 / 0.0097 | 0.0161 | 0.0110 | no |
+| 40% | 37.2% | −2.2 pp (−6.6 to +2.5) | 68.3% | 2,025 | 0.0068 / 0.0128 | 0.0161 | 0.0107 | yes |
+| 50% | 37.9% | −1.5 pp (−4.6 to +2.6) | 75.1% | 2,386 | 0.0084 / 0.0159 | 0.0161 | 0.0108 | yes |
+| 75% | 39.1% | −0.3 pp (−1.4 to +1.9) | 90.6% | 3,162 | 0.0124 / 0.0237 | 0.0160 | 0.0096 | (yes) |
+
+**`claude-haiku-5-5`, stacked score** (alone: 25.5%, 0.0005 USD a PR through batches)
+
+| Share | Capture | Cascade minus frontier | Recall | Rows | USD batch / list | Brier | ECE | Viable |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10% | 24.3% | −15.1 pp (−20.1 to −3.4) | 25.5% | 688 | 0.0021 / 0.0041 | 0.0163 | 0.0129 | no |
+| 20% | 33.1% | −6.3 pp (−12.0 to +1.1) | 45.3% | 1,192 | 0.0037 / 0.0072 | 0.0162 | 0.0127 | no |
+| 30% | 34.8% | −4.6 pp (−8.8 to +1.6) | 59.8% | 1,633 | 0.0053 / 0.0103 | 0.0162 | 0.0122 | no |
+| 40% | 36.5% | −2.9 pp (−6.1 to +1.5) | 68.7% | 2,013 | 0.0069 / 0.0134 | 0.0161 | 0.0115 | yes |
+| 50% | 37.9% | −1.5 pp (−3.9 to +1.6) | 77.6% | 2,406 | 0.0085 / 0.0165 | 0.0161 | 0.0113 | yes |
+| 75% | 38.6% | −0.8 pp (−2.1 to +1.4) | 90.8% | 3,173 | 0.0125 / 0.0243 | 0.0161 | 0.0099 | (yes) |
+
+**Arm 2 `jit_gbm` score** (alone: 20.2%, free)
+
+| Share | Capture | Cascade minus frontier | Recall | Rows | USD batch / list | Brier | ECE | Viable |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10% | 18.0% | −21.4 pp (−27.5 to −8.8) | 20.2% | 580 | 0.0016 / 0.0031 | 0.0165 | 0.0144 | no |
+| 20% | 27.3% | −12.1 pp (−19.0 to −1.7) | 38.4% | 1,093 | 0.0032 / 0.0062 | 0.0163 | 0.0120 | no |
+| 30% | 29.4% | −10.0 pp (−16.2 to −0.0) | 48.0% | 1,495 | 0.0048 / 0.0093 | 0.0162 | 0.0110 | no |
+| 40% | 34.5% | −4.9 pp (−9.2 to +3.7) | 62.3% | 1,888 | 0.0064 / 0.0124 | 0.0161 | 0.0097 | no |
+| 50% | 36.8% | −2.6 pp (−6.8 to +4.4) | 71.1% | 2,241 | 0.0080 / 0.0155 | 0.0161 | 0.0098 | yes |
+| 75% | 38.1% | −1.3 pp (−3.5 to +4.5) | 87.5% | 3,083 | 0.0120 / 0.0232 | 0.0161 | 0.0094 | (yes) |
+
+75% meets both parts of the rule for each first stage but does not decide.
+The frontier reader on every PR has Brier 0.0160 and ECE 0.0096.
+
+- **Recall is the limit at small shares.** At 10% the escalated set is the top
+  decile, so the frontier reader only reorders rows already chosen and capture
+  is the first stage's own. GLM puts 68% of positives in its top 40%.
+- **Probability.** An escalated PR carries the frozen 0.2.0 probability. Any
+  other PR carries the first stage's own: the GLM or Haiku stacked probability,
+  or arm 2's. All are fitted to the same target on the same training rows, so
+  each is a probability of being reverted or repaired within 30 days, and
+  Brier and ECE stay close to the frontier reader's. They are not comparable
+  across the line: the ranking puts every escalated PR first, but a PR that
+  was not escalated can carry a higher probability than one that was.
+
+### How it was computed
+
+- **Scores.** The cached fold predictions of `eval_arm5_v2_dev.py` and
+  `eval_cheaper_readers.py`: same training rows, held-out rows, weights and
+  leave-repo-out folds as 0.2.0, so no score comes from a model fitted on the
+  row's own repo. No held-out row lacked a score.
+- **Escalated set.** Within a repo, rows are sorted by first-stage score. A row
+  is escalated when the weight ranked above it is less than the share times
+  the repo's total weight. The row on the line is included, so the escalated
+  weight runs about 0.3 points over each share.
+- **Weights.** Held-out rows are every positive plus 2.5% of negatives. Shares,
+  recall and cost are in terms of all PRs only if the sample weights are
+  right: one sampled negative stands for about 40 PRs.
+- **Bootstrap.** The same two-stage bootstrap (repos, then rows; 2,000
+  resamples). The escalated set is the one chosen on the full held-out rows;
+  it is not chosen again inside each resample, so the intervals leave out the
+  variation in where the line falls.
+- **Checks.** With nothing escalated each cascade reproduces its first stage
+  (30.0%, 25.5%, 20.2%); with everything escalated it reproduces 39.4%.
+- **GLM caveats carry over.** GLM has no after-cutoff rows and ran on a 4-bit
+  endpoint, so there is no after-cutoff cascade figure for it.
+
+Numbers are in `hok-3028-cascade.json`, written by
+`scripts/arbiter/eval_cascade.py`.
+
 ## Method
 
 - **Rows.** The 12,362 development sample rows the frontier reader answered for
