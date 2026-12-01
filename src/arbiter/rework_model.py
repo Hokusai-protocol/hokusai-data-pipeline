@@ -24,7 +24,10 @@ from src.arbiter.feature_audit import print_manifest
 from src.arbiter.gate import GATE_TARGET_DEFINITION, HOLDOUT_SHA256, PRIMARY_HORIZON, ArmContext
 from src.arbiter.rework_threshold import estimate_threshold
 
-MODEL_SCHEMA = "rework_risk_model/1.0.0"
+MODEL_SCHEMA = "rework_risk_model/1.1.0"
+# 1.0.0 artifacts still score. They lack the training cutoffs a report needs,
+# so their scores carry nulls there and a report built from them is refused.
+READABLE_MODEL_SCHEMAS = ("rework_risk_model/1.0.0", MODEL_SCHEMA)
 
 
 def repo_digest(repo: str) -> str:
@@ -81,6 +84,8 @@ def fit_model(root: Path, caches: list[Path]) -> dict[str, Any]:
             "recipe_sha256": v2.frozen_sha256(),
             "training_rows": len(rows),
             "training_rows_sha256": source.provenance["files"][dataset.ROWS_FILE],
+            "training_rows_merged_before": rows["as_of"].max().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "training_dataset_created_at": source.provenance["created_at"],
             "target": target,
             "feature_manifest_version": manifest["manifest_version"],
             "reader": {"model": llm_arm.MODEL, "knowledge_cutoff": llm_arm.KNOWLEDGE_CUTOFF},
@@ -91,6 +96,15 @@ def fit_model(root: Path, caches: list[Path]) -> dict[str, Any]:
         "categories": categories,
         "fitted": fitted,
     }
+
+
+def file_sha256(path: Path) -> str:
+    """Identify the exact model file a scores file came from."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def write_artifact(path: Path, value: Any, *, model: bool = False) -> None:
@@ -115,7 +129,7 @@ def load_model(path: Path) -> dict[str, Any]:
     artifact = joblib.load(path)
     provenance = artifact["provenance"]
     if (
-        artifact["schema_version"] != MODEL_SCHEMA
+        artifact["schema_version"] not in READABLE_MODEL_SCHEMAS
         or provenance["recipe_sha256"] != v2.frozen_sha256()
         or provenance["feature_manifest_version"] != dataset.FEATURE_MANIFEST_VERSION
         or provenance["scikit_learn_version"] != sklearn.__version__

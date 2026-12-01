@@ -50,3 +50,14 @@ rerun with the same feature rows sends no requests. Keep the cache and corpus
 local. For successful scores, rank 1 is the highest probability and ties are
 ordered by ascending PR number. The flag compares the score to the fitted
 threshold independently of its rank.
+
+## Provenance a report needs
+
+Scores are `rework_risk_scores/1.1.0`. The header names the exact model file
+(`model_file_sha256`) and the number of training repositories. Models fitted
+as `rework_risk_model/1.1.0` also record the latest training merge
+(`training_rows_merged_before`) and when the training dataset was assembled
+(`training_dataset_created_at`). A 1.0.0 model still scores, but its scores
+lack those two dates and the SDK report scan refuses them. Each row carries
+`as_of`, the merge time its features were built for. Fit again to get
+them: the fit reads cached answers only and the threshold does not change.

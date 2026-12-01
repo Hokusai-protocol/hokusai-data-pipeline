@@ -17,7 +17,7 @@ from src.arbiter import rework_dataset as dataset
 from src.arbiter import rework_risk_v2_arm as v2
 from src.arbiter.baselines import _numeric
 from src.arbiter.rework_consent import require_consent
-from src.arbiter.rework_model import load_model, repo_digest, write_artifact
+from src.arbiter.rework_model import file_sha256, load_model, repo_digest, write_artifact
 
 REPO_PATTERN = re.compile(r"[A-Za-z0-9-]+/(?!\.{1,2}$)[A-Za-z0-9_.-]+")
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
@@ -92,6 +92,8 @@ def _predictions(
         {
             "pr_number": int(rows.at[i, "pr_number"]),
             "merge_sha": rows.at[i, "merge_sha"],
+            # What the model could see: the report checks this is not after the merge.
+            "as_of": rows.at[i, "as_of"].strftime("%Y-%m-%dT%H:%M:%SZ"),
             "probability": float(probabilities[i]),
             "flagged": bool(probabilities[i] >= threshold),
             "within_repo_rank": rank,
@@ -144,6 +146,7 @@ def score_repository(
     if not lower < upper:
         raise ValueError("Expected the window start to precede its end")
     artifact = load_model(model)
+    model_sha256 = file_sha256(model)
     digest = repo_digest(repo)
     if digest in artifact["training_repositories"]:
         raise ValueError("This repository was used in training and cannot be scored as unseen")
@@ -186,11 +189,13 @@ def score_repository(
         provenance = artifact["provenance"]
         output = {
             "header": {
-                "schema_version": "rework_risk_scores/1.0.0",
+                "schema_version": "rework_risk_scores/1.1.0",
                 "repo": repo,
                 "split": "leave-repo-out",
                 "window": {"from": lower.isoformat(), "until": upper.isoformat()},
                 "model": provenance,
+                "model_file_sha256": model_sha256,
+                "training_repository_count": len(artifact["training_repositories"]),
                 "complete": unresolved == 0,
                 "unresolved_readings": unresolved,
                 "spend": {

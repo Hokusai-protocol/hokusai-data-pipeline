@@ -1,6 +1,7 @@
 """Scoring resumes from exact-merge cached readings after hitting the reservation."""
 
 import gzip
+import hashlib
 import json
 from types import SimpleNamespace
 
@@ -38,6 +39,7 @@ def test_cap_resume_and_cached_rerun(tmp_path, monkeypatch):
         "provenance": {"threshold": {"probability": 0.7}},
     }
     monkeypatch.setattr(rework_scoring, "load_model", lambda path: artifact)
+    (tmp_path / "artifact").write_bytes(b"model bytes")
     requests = []
 
     def batch(rows, corpus, cache, cap_usd):
@@ -78,6 +80,10 @@ def test_cap_resume_and_cached_rerun(tmp_path, monkeypatch):
     assert rework_scoring.score_repository(**options)
     complete = json.loads(out.read_text())
     assert complete["header"]["spend"]["actual_usd"] > 0
+    assert complete["header"]["schema_version"] == "rework_risk_scores/1.1.0"
+    assert complete["header"]["model_file_sha256"] == hashlib.sha256(b"model bytes").hexdigest()
+    assert complete["header"]["training_repository_count"] == 0
+    assert {r["as_of"] for r in complete["rows"]} == {"2026-01-10T00:00:00Z"}
     assert [(r["pr_number"], r["within_repo_rank"], r["flagged"]) for r in complete["rows"]] == [
         (2, 1, True),
         (1, 2, True),
