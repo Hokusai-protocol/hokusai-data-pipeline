@@ -18,10 +18,12 @@ holds batch ids and row identities only. It names repos: keep it outside git.
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import pandas as pd
@@ -43,6 +45,27 @@ RESERVED_USD_PER_ROW = 0.0375
 def cost_usd(record: Mapping[str, Any]) -> float:
     """Return what one cached record cost: its tokens at list price, times its price factor."""
     return la.cost_usd(record.get("usage", {})) * float(record.get("price_factor", 1.0))
+
+
+def cache_key(row: Mapping[str, Any]) -> tuple[str, int, str]:
+    """Identify a reading by repository, PR number, and immutable merge SHA."""
+    return (row["repo"].casefold(), int(row["pr_number"]), row["merge_sha"])
+
+
+def cached_rows(cache: Path) -> dict[tuple[str, int, str], dict[str, Any]]:
+    """Load settled current-version records for exact merge identities."""
+    if not cache.exists():
+        return {}
+    records = {}
+    with cache.open() as stream:
+        for line in stream:
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if la.is_current(row) and row.get("merge_sha"):
+                records[cache_key(row)] = row
+    return records
 
 
 def request_params(client: la.LlmClient, state: Mapping[str, Any]) -> dict[str, Any]:
@@ -85,8 +108,15 @@ def _read_pending(cache: Path) -> list[dict[str, Any]]:
 
 def _write_pending(cache: Path, pending: list[dict[str, Any]]) -> None:
     path = _pending_file(cache)
-    path.write_text(json.dumps(pending))
-    path.chmod(0o600)
+    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
+        temp = Path(out.name)
+        try:
+            json.dump(pending, out)
+            out.flush()
+            os.fsync(out.fileno())
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
 
 
 def _collect(client: Any, cache: Path, stats: dict[str, Any], poll: float) -> None:
@@ -96,6 +126,7 @@ def _collect(client: Any, cache: Path, stats: dict[str, Any], poll: float) -> No
         batch = pending[0]
         while client.messages.batches.retrieve(batch["id"]).processing_status != "ended":
             time.sleep(poll)
+        settled = cached_rows(cache)
         with open(cache, "a") as out:
             cache.chmod(0o600)
             for result in client.messages.batches.results(batch["id"]):
@@ -105,10 +136,16 @@ def _collect(client: Any, cache: Path, stats: dict[str, Any], poll: float) -> No
                 if result.result.type != "succeeded":
                     stats["failed"] += 1  # errored, canceled or expired: asked again next run
                     continue
+                previous = settled.get(cache_key(stub), {})
+                if previous.get("batch_id") == batch["id"]:
+                    continue
                 record = record_from_message(stub, result.result.message)
+                record["batch_id"] = batch["id"]
                 out.write(json.dumps(record, sort_keys=True) + "\n")
                 stats["usd"] += cost_usd(record)
                 stats["scored" if "answers" in record else "unscorable"] += 1
+            out.flush()
+            os.fsync(out.fileno())
         pending = pending[1:]
         _write_pending(cache, pending)
 
@@ -123,6 +160,7 @@ def run(
     client_factory: Callable[[], Any] = la.LlmClient,
     batch_rows: int = BATCH_ROWS,
     poll_seconds: float = POLL_SECONDS,
+    match_merge_sha: bool = False,
 ) -> dict[str, Any]:
     """Answer ``rows`` not yet in ``cache`` through batches. Returns ``llm_arm.run``'s counts.
 
@@ -137,14 +175,18 @@ def run(
     }  # fmt: skip
     _collect(client, cache, stats, poll_seconds)  # batches a stopped run left behind
 
-    done = jev_arm.load_done(cache, key=la.row_key, current=la.is_current)
+    if match_merge_sha:
+        done = set(cached_rows(cache))
+    else:
+        done = jev_arm.load_done(cache, key=la.row_key, current=la.is_current)
     items = [
         (row, base)
         for row, base in la.work_items(rows, corpus_root)
-        if la.row_key(row["repo"], row["pr_number"]) not in done
+        if (cache_key(row) if match_merge_sha else la.row_key(row["repo"], row["pr_number"]))
+        not in done
     ]
     stats["to_score"] = len(items)
-    affordable = int(max(max_usd - stats["usd"], 0.0) // RESERVED_USD_PER_ROW)
+    affordable = int(max(max_usd - stats["usd"], 0.0) / RESERVED_USD_PER_ROW)
     if len(items) > affordable:
         stats["stopped"] = f"spend would pass the {max_usd:.2f} USD cap"
         items = items[:affordable]
