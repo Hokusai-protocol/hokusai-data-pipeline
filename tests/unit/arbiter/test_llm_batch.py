@@ -115,8 +115,10 @@ def test_a_batch_left_waiting_is_collected_by_the_next_run_and_not_paid_twice(
 
 
 def test_rows_over_the_cap_are_not_submitted_and_failed_rows_are_asked_again(
-    corpus, tmp_path, batches
+    corpus, tmp_path, batches, monkeypatch
 ):
+    # The reader polls at the real interval; don't wait on the fake batch.
+    monkeypatch.setattr(lb.time, "sleep", lambda seconds: None)
     rows = pd.DataFrame([_row(corpus)])
     cache = tmp_path / "c.jsonl"
     kwargs = {"corpus_root": corpus["corpus_root"], "cache": cache, "client_factory": FakeLlm}
