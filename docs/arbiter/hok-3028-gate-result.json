@@ -1,0 +1,496 @@
+{
+  "arms": [
+    {
+      "arm_id": "hok-3024-baselines",
+      "variants": {
+        "jit_gbm": "arm2",
+        "jit_lr": "arm2",
+        "trivial.feature.author.repo_commits_prior": "arm1",
+        "trivial.feature.history.file_commits_90d": "arm1",
+        "trivial.feature.shape.files_touched": "arm1",
+        "trivial.feature.shape.loc_touched": "arm1",
+        "trivial_lr": "arm1"
+      },
+      "version": "hok-3024/1.0.0"
+    },
+    {
+      "arm_id": "hok-3027-frontier-llm",
+      "variants": {
+        "frontier_llm": "arm3",
+        "frontier_llm.questions": "arm3"
+      },
+      "version": "llm-snap/0.1.0"
+    },
+    {
+      "arm_id": "hok-3026-jev-steelman",
+      "variants": {
+        "jev_steelman": "arm4"
+      },
+      "version": "jev-qs/0.1.0"
+    },
+    {
+      "arm_id": "hok-3028-rework-risk-v2",
+      "variants": {
+        "rework_risk_v2": "arm5"
+      },
+      "version": "rework-risk/0.2.0"
+    }
+  ],
+  "beats": {
+    "jit_gbm": {
+      "beaten": true,
+      "ci95": [
+        0.038713888118055144,
+        0.1777670230604377
+      ],
+      "delta": 0.10374562958335182,
+      "role": "arm2"
+    },
+    "jit_lr": {
+      "beaten": true,
+      "ci95": [
+        0.047308475474769636,
+        0.1858951025884598
+      ],
+      "delta": 0.11159591089254811,
+      "role": "arm2"
+    },
+    "trivial.feature.author.repo_commits_prior": {
+      "beaten": true,
+      "ci95": [
+        0.19691662519785902,
+        0.3560797897903132
+      ],
+      "delta": 0.2684120865090046,
+      "role": "arm1"
+    },
+    "trivial.feature.history.file_commits_90d": {
+      "beaten": true,
+      "ci95": [
+        0.10177124792396518,
+        0.28385469426526294
+      ],
+      "delta": 0.18627287342729665,
+      "role": "arm1"
+    },
+    "trivial.feature.shape.files_touched": {
+      "beaten": true,
+      "ci95": [
+        0.0735865000385743,
+        0.22630054629461044
+      ],
+      "delta": 0.14393009606183166,
+      "role": "arm1"
+    },
+    "trivial.feature.shape.loc_touched": {
+      "beaten": true,
+      "ci95": [
+        0.0806587756647427,
+        0.23393479195082478
+      ],
+      "delta": 0.1544708041683677,
+      "role": "arm1"
+    },
+    "trivial_lr": {
+      "beaten": true,
+      "ci95": [
+        0.06600220499002366,
+        0.22283953529253592
+      ],
+      "delta": 0.13850908888032398,
+      "role": "arm1"
+    }
+  },
+  "bootstrap": {
+    "ci": [
+      2.5,
+      97.5
+    ],
+    "resamples": 10000,
+    "seed": 0
+  },
+  "calibration": {
+    "brier": {
+      "arm4": 0.040489078534408654,
+      "arm5": 0.03989410138507428,
+      "diff_ci95": [
+        -0.0009105181521073749,
+        -0.00025437763998487913
+      ],
+      "margin": 0.002,
+      "ok": true
+    },
+    "ece": {
+      "arm4": 0.02669494813220984,
+      "arm5": 0.024756353661389875,
+      "diff_ci95": [
+        -0.007458887879961192,
+        0.004177280829680473
+      ],
+      "margin": 0.01,
+      "ok": true
+    }
+  },
+  "calibration_ok": true,
+  "metrics": {
+    "jev_steelman": {
+      "arm_id": "hok-3026-jev-steelman",
+      "arm_version": "jev-qs/0.1.0",
+      "macro": {
+        "average_precision": 0.09005372321547604,
+        "brier": 0.040489078534408654,
+        "ece": 0.02669494813220984,
+        "precision_at_decile": 0.09788458904627292,
+        "top_decile_capture": 0.25350672587225737
+      },
+      "pooled": {
+        "rows": 28866,
+        "top_decile_capture": 0.20431654676258992
+      },
+      "role": "arm4"
+    },
+    "jit_gbm": {
+      "arm_id": "hok-3024-baselines",
+      "arm_version": "hok-3024/1.0.0",
+      "macro": {
+        "average_precision": 0.08404740454660188,
+        "brier": 0.04059631114587459,
+        "ece": 0.027684140309239436,
+        "precision_at_decile": 0.0994024496549564,
+        "top_decile_capture": 0.247634009078537
+      },
+      "pooled": {
+        "rows": 28866,
+        "top_decile_capture": 0.2014388489208633
+      },
+      "role": "arm2"
+    },
+    "jit_lr": {
+      "arm_id": "hok-3024-baselines",
+      "arm_version": "hok-3024/1.0.0",
+      "macro": {
+        "average_precision": 0.08444288952195886,
+        "brier": 0.0407714891050359,
+        "ece": 0.02811127130479064,
+        "precision_at_decile": 0.09542587204066567,
+        "top_decile_capture": 0.2397837277693407
+      },
+      "pooled": {
+        "rows": 28866,
+        "top_decile_capture": 0.18129496402877698
+      },
+      "role": "arm2"
+    },
+    "rework_risk_v2": {
+      "arm_id": "hok-3028-rework-risk-v2",
+      "arm_version": "rework-risk/0.2.0",
+      "macro": {
+        "average_precision": 0.11793784817610128,
+        "brier": 0.03989410138507428,
+        "ece": 0.024756353661389875,
+        "precision_at_decile": 0.1293776932545918,
+        "top_decile_capture": 0.3513796386618888
+      },
+      "pooled": {
+        "rows": 28866,
+        "top_decile_capture": 0.3381294964028777
+      },
+      "role": "arm5"
+    },
+    "trivial.feature.author.repo_commits_prior": {
+      "arm_id": "hok-3024-baselines",
+      "arm_version": "hok-3024/1.0.0",
+      "macro": {
+        "average_precision": 0.03823745299442128,
+        "precision_at_decile": 0.031183048470255124,
+        "top_decile_capture": 0.08296755215288422
+      },
+      "pooled": {
+        "rows": 28866,
+        "top_decile_capture": 0.045897189605264024
+      },
+      "role": "arm1"
+    },
+    "trivial.feature.history.file_commits_90d": {
+      "arm_id": "hok-3024-baselines",
+      "arm_version": "hok-3024/1.0.0",
+      "macro": {
+        "average_precision": 0.06822203971669394,
+        "precision_at_decile": 0.0752246914013611,
+        "top_decile_capture": 0.16510676523459217
+      },
+      "pooled": {
+        "rows": 28866,
+        "top_decile_capture": 0.20057553956834534
+      },
+      "role": "arm1"
+    },
+    "trivial.feature.shape.files_touched": {
+      "arm_id": "hok-3024-baselines",
+      "arm_version": "hok-3024/1.0.0",
+      "macro": {
+        "average_precision": 0.0699007224851545,
+        "precision_at_decile": 0.08718900483843564,
+        "top_decile_capture": 0.20744954260005716
+      },
+      "pooled": {
+        "rows": 28866,
+        "top_decile_capture": 0.1299135785711054
+      },
+      "role": "arm1"
+    },
+    "trivial.feature.shape.loc_touched": {
+      "arm_id": "hok-3024-baselines",
+      "arm_version": "hok-3024/1.0.0",
+      "macro": {
+        "average_precision": 0.0707967291636619,
+        "precision_at_decile": 0.08331160387739422,
+        "top_decile_capture": 0.19690883449352112
+      },
+      "pooled": {
+        "rows": 28866,
+        "top_decile_capture": 0.12698869475847896
+      },
+      "role": "arm1"
+    },
+    "trivial_lr": {
+      "arm_id": "hok-3024-baselines",
+      "arm_version": "hok-3024/1.0.0",
+      "macro": {
+        "average_precision": 0.07211651165048379,
+        "brier": 0.04096831490093375,
+        "ece": 0.029452347108840038,
+        "precision_at_decile": 0.09015617598885825,
+        "top_decile_capture": 0.21287054978156483
+      },
+      "pooled": {
+        "rows": 28866,
+        "top_decile_capture": 0.12302158273381295
+      },
+      "role": "arm1"
+    }
+  },
+  "outcome": "TIE",
+  "outcome_applies": true,
+  "power": {
+    "ok": true,
+    "positives": 1390,
+    "repos": 6,
+    "rows": 28866
+  },
+  "provenance": {
+    "code": {
+      "commit": "756a5033333e0eb235ce604e9291f463fb711663",
+      "dirty": false,
+      "repo": "hokusai-data-pipeline"
+    },
+    "columns": {
+      "audit_ok": true,
+      "content": [
+        "feature.content.diff_sha256",
+        "feature.content.title_sha256",
+        "feature.content.body_sha256"
+      ],
+      "features": [
+        "feature.shape.files_touched",
+        "feature.shape.lines_added",
+        "feature.shape.lines_deleted",
+        "feature.shape.loc_touched",
+        "feature.shape.tests_changed",
+        "feature.shape.diff_uncertain",
+        "feature.shape.member_commits",
+        "feature.shape.complexity_delta",
+        "feature.history.file_commits_90d",
+        "feature.history.file_authors_90d",
+        "feature.history.file_fix_commits_90d",
+        "feature.history.newest_file_age_days",
+        "feature.history.new_files",
+        "feature.author.repo_commits_prior",
+        "feature.author.touched_file_commits_prior",
+        "feature.author.is_bot",
+        "feature.agent.marker_present",
+        "feature.agent.tool_family",
+        "feature.agent.marked_commit_share",
+        "feature.process.review_count",
+        "feature.process.approvals",
+        "feature.process.changes_requested",
+        "feature.process.distinct_reviewers",
+        "feature.process.hours_open",
+        "feature.process.hours_to_first_review",
+        "feature.process.github_label_count",
+        "feature.process.title_chars",
+        "feature.process.body_chars"
+      ]
+    },
+    "counts": {
+      "evaluation_positives": 1397,
+      "evaluation_rows": 29163,
+      "train_positives": 3979,
+      "train_rows": 168870
+    },
+    "evaluation_slice": {
+      "rehearsal": false,
+      "sealed_sha256": "a1a436e57183aa141cfe1b45bc7a7f50f393c648c24139dd6703ee4abdb09886",
+      "sha256": "a1a436e57183aa141cfe1b45bc7a7f50f393c648c24139dd6703ee4abdb09886"
+    },
+    "feature_manifest_version": "rr-merge-features/1.0.0",
+    "gate_schema_version": "rework_risk_gate/1.0.0",
+    "preregistration": "hokusai-sdk:docs/arbiter/rework-risk-preregistration.md",
+    "target": {
+      "definition_version": "cr-0.2.0",
+      "horizon_days": 30,
+      "label_as_of": "2026-10-20T00:00:00Z",
+      "label_schema_version": "1.1.0",
+      "labeller_version": "1.0.0",
+      "name": "corrective_rework",
+      "survival_labeller_version": "1.4.0"
+    },
+    "training_rule": "development repos only; as_of + horizon <= evaluation window start"
+  },
+  "ranking": {
+    "beats_arms_1_and_2": true,
+    "ci_low_ok": true,
+    "delta": 0.09787291278963145,
+    "delta_ci95": [
+      0.041172426213359946,
+      0.17072594119012738
+    ],
+    "delta_ok": false,
+    "ratio": 1.386076197595443,
+    "ratio_ok": true,
+    "repo_share": 1.0,
+    "repo_share_ok": true
+  },
+  "secondary": {
+    "arm3_vs_arm5": {
+      "arm3": {
+        "average_precision": 0.12423939007932172,
+        "brier": 0.044521843600000006,
+        "ece": 0.082466,
+        "precision_at_decile": 0.1,
+        "top_decile_capture": 0.37414141414141416
+      },
+      "arm5": {
+        "average_precision": 0.12236373653648805,
+        "brier": 0.03642888990720901,
+        "ece": 0.026541431764855777,
+        "precision_at_decile": 0.096,
+        "top_decile_capture": 0.3519191919191919
+      },
+      "arm5_minus_arm3_ci95": [
+        -0.09999999999999998,
+        0.06805652680652671
+      ],
+      "by_knowledge_cutoff": {
+        "after": {
+          "arm3": {
+            "average_precision": 0.17747434110040433,
+            "brier": 0.03350443518800503,
+            "ece": 0.09809175284392528,
+            "precision_at_decile": 0.07319198793634032,
+            "top_decile_capture": 0.4375
+          },
+          "arm5": {
+            "average_precision": 0.17272479415855574,
+            "brier": 0.022076431183731298,
+            "ece": 0.02801307745263421,
+            "precision_at_decile": 0.07319198793634032,
+            "top_decile_capture": 0.4375
+          },
+          "arm5_minus_arm3_ci95": [
+            0.0,
+            0.0
+          ],
+          "positives": 9,
+          "rows": 546
+        },
+        "before": {
+          "arm3": {
+            "average_precision": 0.12352072779333492,
+            "brier": 0.04735480613726525,
+            "ece": 0.08414488261335887,
+            "precision_at_decile": 0.10195439256438119,
+            "top_decile_capture": 0.35583108715184186
+          },
+          "arm5": {
+            "average_precision": 0.12240548160797453,
+            "brier": 0.03990201199676999,
+            "ece": 0.03066947785867501,
+            "precision_at_decile": 0.10696265734688575,
+            "top_decile_capture": 0.3615453728661276
+          },
+          "arm5_minus_arm3_ci95": [
+            -0.11126860119047613,
+            0.08491285030758713
+          ],
+          "positives": 87,
+          "rows": 2385
+        },
+        "knowledge_cutoff": "2026-06-30"
+      },
+      "positives": 96,
+      "rows": 2931
+    },
+    "dependency_bot_segment": {
+      "metrics": {
+        "jev_steelman": {
+          "average_precision": 0.2500396825396825,
+          "brier": 0.062166728563525266,
+          "ece": 0.062309739315231205,
+          "precision_at_decile": 0.12290061252716857,
+          "top_decile_capture": 0.46666666666666673
+        },
+        "jit_gbm": {
+          "average_precision": 0.0771817371082077,
+          "brier": 0.06299480776521053,
+          "ece": 0.06783827947862436,
+          "precision_at_decile": 0.0,
+          "top_decile_capture": 0.0
+        },
+        "jit_lr": {
+          "average_precision": 0.23729716338411988,
+          "brier": 0.06286299884745199,
+          "ece": 0.06644577464869518,
+          "precision_at_decile": 0.11408227037549307,
+          "top_decile_capture": 0.41111111111111115
+        },
+        "rework_risk_v2": {
+          "average_precision": 0.14783919783919786,
+          "brier": 0.062206366592729496,
+          "ece": 0.06770515065724865,
+          "precision_at_decile": 0.0,
+          "top_decile_capture": 0.0
+        },
+        "trivial.feature.author.repo_commits_prior": {
+          "average_precision": 0.10791580623101156,
+          "precision_at_decile": 0.0,
+          "top_decile_capture": 0.0
+        },
+        "trivial.feature.history.file_commits_90d": {
+          "average_precision": 0.2642526707652758,
+          "precision_at_decile": 0.11904761904761903,
+          "top_decile_capture": 0.16666666666666666
+        },
+        "trivial.feature.shape.files_touched": {
+          "average_precision": 0.08212250712250711,
+          "precision_at_decile": 0.02421652421652422,
+          "top_decile_capture": 0.021794871794871797
+        },
+        "trivial.feature.shape.loc_touched": {
+          "average_precision": 0.24291938997821352,
+          "precision_at_decile": 0.14711713674369278,
+          "top_decile_capture": 0.4884615384615385
+        },
+        "trivial_lr": {
+          "average_precision": 0.20698529411764707,
+          "brier": 0.062029402973309,
+          "ece": 0.07149183549489499,
+          "precision_at_decile": 0.12290061252716857,
+          "top_decile_capture": 0.46666666666666673
+        }
+      },
+      "positives": 7,
+      "rows": 297
+    }
+  }
+}
