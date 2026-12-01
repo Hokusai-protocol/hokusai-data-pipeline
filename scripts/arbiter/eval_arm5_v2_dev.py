@@ -51,10 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.arbiter.eval_arm5_dev import development_rows, jev_scores  # noqa: E402
 from scripts.arbiter.eval_llm_dev import MIN_REPO_POSITIVES, brier, capture, ece  # noqa: E402
 from src.arbiter import baselines as bl  # noqa: E402
-from src.arbiter import (
-    gate,  # noqa: E402
-    jev_arm,  # noqa: E402
-)
+from src.arbiter import gate, jev_arm  # noqa: E402
 from src.arbiter import jev_gate as jg  # noqa: E402
 from src.arbiter import llm_arm as la  # noqa: E402
 from src.arbiter import rework_risk_arm as rr  # noqa: E402
