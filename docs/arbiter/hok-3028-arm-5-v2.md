@@ -12,9 +12,14 @@ model's knowledge cutoff it is 1.7 points below (−9.7 to +6.4). v2 ranks well
 because the frontier model ranks well. What the labels add is calibration.
 
 **v2 clears arm 2 on development data:** +19.2 points over `jit_gbm` (+7.2 to
-+27.2), higher in 12 of 12 repos. **It does not reach +10 points and 1.25× over
-arm 4** on the rows arm 4 has answered: +4.9 points (−13.5 to +22.8), ratio
-1.13. That sample is small.
++27.2), higher in 12 of 12 repos.
+
+**v2 is 17.6 points above arm 4 on development data** (+6.2 to +23.3), ratio
+1.80, higher in 12 of 12 repos, with arm 4 scored on all 3,844 held-out rows.
+That meets every gate condition on development data, which predicts the gate
+only roughly. v2 reads with a stronger model than Jev, so this lead can't be
+credited to outcome training. An earlier figure of +4.9 points came from 477
+rows and is superseded.
 
 Step 3 below is the zero-cost check that came first. Step 4 is the build.
 
@@ -159,16 +164,72 @@ Against the gate's rules:
 - **Table stakes.** Over all rows v2 beats every arm-1 and arm-2 variant with
   the interval above zero. After the cutoff alone, with 6 repos, most of those
   intervals include zero.
-- **Arm 4 (Jev steelman).** Arm 4 had answered a random development sample.
-  On the rows both arms have (477 rows, 235 positives, 6 repos), v2 has 42.6%
-  and arm 4 has 37.7%: +4.9 pp (−13.5 to +22.8), ratio 1.13, higher in 3 of 6
-  repos. The gate needs +10 pp and 1.25×. v2 does not reach them here, and the
-  interval is too wide to say whether it would on more rows.
-- **Calibration against arm 4** is inside both margins on those rows: the upper
-  bound of the Brier difference is +0.0001 (limit +0.002) and of the ECE
-  difference +0.0059 (limit +0.01).
+- **Arm 4 (Jev steelman).** See the next section: arm 4 is now scored on every
+  held-out row.
 - **Against arm 3,** labels fix calibration: Brier −0.0096 (−0.0117 to −0.0075)
   and ECE −0.071 (−0.078 to −0.061).
+
+### Against arm 4 on all held-out rows (2026-12-01)
+
+Arm 4 was run through its gate adapter on all 3,844 held-out rows, with the
+same folds, weights and two-stage bootstrap (2,000 resamples) as the tables
+above. Numbers are under `arm4_all_rows` in `hok-3028-arm-5-v2-dev-results.json`.
+
+**v2 minus arm 4 is +17.6 pp (+6.2 to +23.3), ratio 1.80.** Outcome training
+added nothing measurable over the frontier model alone, and v2 reads with a
+stronger model than Jev, so this lead can't be credited to outcome training.
+
+| | All rows | After cutoff | Before cutoff |
+| --- | --- | --- | --- |
+| Rows, positives, repos | 3,844, 1,728, 12 | 579, 263, 6 | 3,167, 1,444, 12 |
+| v2 macro capture | 39.4% | 45.3% | 38.0% |
+| Arm 4 macro capture | 21.8% | 28.0% | 22.2% |
+| v2 minus arm 4 | +17.6 pp (+6.2 to +23.3) | +17.3 pp (−7.6 to +34.8) | +15.8 pp (+5.6 to +22.9) |
+| Ratio | 1.80 (1.21 to 2.19) | 1.62 (0.82 to 2.58) | 1.71 (1.21 to 2.30) |
+| Repos where v2 is higher | 12 of 12 | 5 of 6 | 12 of 12 |
+| Brier difference, upper bound (limit +0.002) | −0.0006, −0.0004 | −0.0007, −0.0002 | −0.0007, −0.0004 |
+| ECE difference, upper bound (limit +0.01) | −0.0072, −0.0027 | −0.0083, +0.0012 | −0.0065, −0.0024 |
+| Arm 4 minus arm 2 `jit_gbm` | +1.7 pp (−3.6 to +9.7), 6 of 12 repos | +3.3 pp (−13.3 to +18.4), 4 of 6 | +4.1 pp (−2.9 to +10.0), 9 of 12 |
+
+Against the gate's conditions, on all rows:
+
+| Condition | Development number | Met |
+| --- | --- | --- |
+| Difference at least 10 pp | +17.6 pp | Yes |
+| Interval lower bound above 0 | +6.2 pp | Yes |
+| Ratio at least 1.25 | 1.80 | Yes |
+| v2 higher in at least two thirds of repos | 12 of 12 | Yes |
+| Brier non-inferior (upper bound at most +0.002) | −0.0004 | Yes |
+| ECE non-inferior (upper bound at most +0.01) | −0.0027 | Yes |
+
+- **This is development data and predicts the gate only roughly.** The gate
+  uses other repos, a later window and 10,000 resamples.
+- **After the cutoff the lower bound is below zero.** That column rests on 6
+  repos and 263 positives. Its difference, ratio, repo count and calibration
+  bounds pass; the interval (−7.6 to +34.8) does not exclude zero.
+- **Arm 4 is level with arm 2 here.** Its lead over `jit_gbm` is +1.7 pp with
+  an interval that includes zero.
+- **The earlier +4.9 pp is superseded.** It came from the 477 rows in 6 repos
+  that both arms had answered. On those rows arm 4 still scores 37.7%. On all
+  3,271 held-out rows of the same 6 repos it scores 23.7% and v2 is 14.3 pp
+  higher. The small sample flattered arm 4.
+
+How arm 4 was run:
+
+- **Answers.** 1,498 of the 3,844 rows were already answered. The other 2,346
+  were sent to Jev; all 2,346 came back with a complete answer set. No row was
+  unanswered or unparseable, and none needed the median-composite stand-in.
+- **Spend.** 0.69 USD, under a 2 USD cap. The cap is enforced in
+  `eval_arm5_v2_dev.py` on everything ever written to the held-out cache, over
+  all folds and runs.
+- **Calibration.** Isotonic, per fold, on that fold's training rows that Jev
+  had already answered: 18,334 to 25,395 rows a fold. No training row was sent.
+  Held-out rows are dropped before fitting. The drop removed 0 rows, because
+  the fold rule already keeps them out: a training row's label window closes
+  before the evaluation period starts. The 1,498 held-out rows with a cached
+  answer were never fitted on.
+- **v2 and the other arms are unchanged.** The refit reproduced every earlier
+  number in the results file.
 
 ### What was tried
 
@@ -208,6 +269,7 @@ compared on the same folds, so its +2.0 is, if anything, optimistic.
 | Development sample through the Batches API | 7,794 | 140.50 |
 | Reused from arm 3's cache | 1,543 | 0 |
 | **Total spent (cap 500)** | | **287.21** |
+| Arm 4 on the held-out rows, TypeSafe (cap 2) | 2,346 | 0.69 |
 
 A request costs 0.049 USD at list price for a positive and 0.031 for a random
 negative, so a random row costs about **0.031 USD, or 0.016 through the Batches
@@ -261,8 +323,8 @@ frozen ones.
 - Score: `steelman_composite`, uncalibrated, for ranking.
 - Probability: isotonic regression fitted on training rows only.
 - A row Jev cannot score gets the median composite of the training rows.
-- One choice is new and is the owner's to confirm: the isotonic step is fitted
-  on the training rows Jev has already answered (the 40,000-row random
+- One choice was new, and the owner confirmed it on 2026-12-01: the isotonic
+  step is fitted on the training rows Jev has already answered (the random
   development sample in `HOK3026_CALIBRATION_CACHE`), and no training row is
   sent to Jev at the gate. Scoring all 169,000 training rows instead would cost
   about 45 USD.
@@ -274,3 +336,6 @@ frozen ones.
 - The redacted merge-time state of 10,819 development PRs was sent to the
   Anthropic API, as the owner authorized for this step.
 - Private caches are under `~/.hokusai-private/hok-3028-arm5-v2/`.
+- The 2026-12-01 session that scored arm 4 was a fresh one, under the same
+  rules. It sent the merge-time state of 2,346 development PRs to TypeSafe, as
+  the owner asked.
