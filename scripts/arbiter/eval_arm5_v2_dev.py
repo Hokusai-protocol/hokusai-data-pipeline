@@ -8,8 +8,10 @@ Usage:
     --jev-cache ~/.hokusai-private/hok-3026/dev-scores.jsonl \
     --public-out docs/arbiter/hok-3028-arm-5-v2-dev-results.json
 
-No API calls: the frontier model's answers come from the caches that
-``run_arm5_v2_dev.py`` and arm 3 filled. Development repos only.
+The frontier model is never called here: its answers come from the caches that
+``run_arm5_v2_dev.py`` and arm 3 filled. Arm 4 (Jev) is called only when
+``--jev-max-usd`` is above zero, for evaluated rows it has not answered yet.
+Development repos only.
 
 Folds are those of ``eval_arm5_dev.py`` (pre-registration §4): each development
 repo is held out in turn; arms are fitted on the other repos' rows whose 30-day
@@ -48,6 +50,7 @@ from scripts.arbiter.eval_arm5_dev import development_rows, jev_scores  # noqa: 
 from scripts.arbiter.eval_llm_dev import MIN_REPO_POSITIVES, brier, capture, ece  # noqa: E402
 from src.arbiter import baselines as bl  # noqa: E402
 from src.arbiter import gate  # noqa: E402
+from src.arbiter import jev_gate as jg  # noqa: E402
 from src.arbiter import llm_arm as la  # noqa: E402
 from src.arbiter import rework_risk_arm as rr  # noqa: E402
 from src.arbiter import rework_risk_v2_arm as v2  # noqa: E402
@@ -62,6 +65,8 @@ ARM5 = v2.VARIANT
 ARM5_OLD = "rework_risk_0_1_0"
 ARM3 = "frontier_llm"
 ARM4 = "jev_steelman"
+# Arm 4 through its gate adapter, on every evaluated row (needs ``--jev-heldout-cache``).
+ARM4_ALL = "jev_steelman.all_rows"
 ARM2 = "jit_gbm"
 RESAMPLES = 2000
 SEED = 20261130
@@ -134,6 +139,7 @@ def summarize(
         return out
 
     point = [values(y, w, s, p, capture) for y, w, s, p in arrays]
+    arm4 = next((n for n in names if n in (ARM4, ARM4_ALL)), None)
     keys = list(point[0])
     rng = np.random.default_rng(SEED)
     draws: dict[tuple, list[float]] = {}
@@ -160,8 +166,8 @@ def summarize(
         for metric, n in keys:
             if n != ARM5:
                 draws.setdefault((metric, n), []).append(mean[(metric, ARM5)] - mean[(metric, n)])
-        if ARM4 in names and mean[("capture", ARM4)] > 0:
-            ratio.append(mean[("capture", ARM5)] / mean[("capture", ARM4)])
+        if arm4 and mean[("capture", arm4)] > 0:
+            ratio.append(mean[("capture", ARM5)] / mean[("capture", arm4)])
 
     y_all, w_all = kept["label"].to_numpy(float), kept["weight"].to_numpy(float)
     arms: dict[str, Any] = {}
@@ -195,7 +201,7 @@ def summarize(
                     arms[ARM5][f"macro_{metric}"] - arms[n][f"macro_{metric}"]
                 )
                 entry[f"{metric}_difference_ci95"] = _ci(draws.get((metric, n), []))
-        if n == ARM4:
+        if n == arm4:
             entry["ratio"] = float(np.mean(mine) / np.mean(theirs)) if np.mean(theirs) > 0 else None
             entry["ratio_ci95"] = _ci(ratio)
         paired[f"arm5_v2_minus_{n}"] = entry
@@ -285,11 +291,12 @@ def predictions(args: argparse.Namespace) -> tuple[pd.DataFrame, dict[str, Any]]
             args.jev_n,
         )
 
-    names = [*BaselineArms._ROLES, ARM5_OLD, ARM3, ARM4, ARM5, *CANDIDATES]
+    names = [*BaselineArms._ROLES, ARM5_OLD, ARM3, ARM4, ARM4_ALL, ARM5, *CANDIDATES]
     score = {n: np.full(len(rows), np.nan) for n in names}
     probability = {n: np.full(len(rows), np.nan) for n in names}
     X = bl._numeric(rows[list(columns)], context.categories).to_numpy()
     w = rows["sample_weight"].to_numpy(dtype=float)
+    arm4_missing = 0
     for fold, held_out in enumerate(sorted(set(repo)), 1):
         train_ix = np.flatnonzero(trainable & (repo != held_out))
         eval_ix = np.flatnonzero(scored & (repo == held_out))
@@ -352,6 +359,21 @@ def predictions(args: argparse.Namespace) -> tuple[pd.DataFrame, dict[str, Any]]
                 isotonic.fit(jev[fit_ix], y[fit_ix])
                 score[ARM4][have] = jev[have]
                 probability[ARM4][have] = isotonic.predict(jev[have])
+        if args.jev_cache and args.jev_heldout_cache:
+            # Arm 4 as the gate will run it: the registered adapter, every evaluated row.
+            # Without a spend cap it asks nothing and the fold is skipped if a row is missing.
+            arm4 = jg.JevSteelmanArm(
+                cache=args.jev_heldout_cache.expanduser(),
+                calibration=args.jev_cache.expanduser(),
+                max_usd=args.jev_max_usd,
+            )
+            try:
+                f = arm4.score(arm4.fit(train, context), evaluation, context)[jg.VARIANT]
+            except RuntimeError:
+                arm4_missing += len(eval_ix)
+            else:
+                score[ARM4_ALL][eval_ix] = f["score"].to_numpy()
+                probability[ARM4_ALL][eval_ix] = f["probability"].to_numpy()
         print(f"fold {fold} done", file=sys.stderr, flush=True)
 
     frame = pd.DataFrame(
@@ -370,6 +392,7 @@ def predictions(args: argparse.Namespace) -> tuple[pd.DataFrame, dict[str, Any]]
         "evaluated_rows": int(scored.sum()),
         "evaluated_positives": int(y[scored].sum()),
         "evaluated_rows_on_fallback": int((scored & ~answered).sum()),
+        "evaluated_rows_in_folds_arm4_did_not_finish": int(arm4_missing),
     }
     return frame, counts
 
@@ -384,6 +407,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--eval-until", default="2026-08-01")
     p.add_argument("--jev-cache", type=Path, help="arm 4's private development answers")
     p.add_argument("--jev-dataset", default=JEV_DATASET)
+    p.add_argument(
+        "--jev-heldout-cache",
+        type=Path,
+        help="private cache for arm 4's answers on the evaluated rows; turns on the all-rows run",
+    )
+    p.add_argument(
+        "--jev-max-usd",
+        type=float,
+        default=0.0,
+        help="most arm 4 may spend asking about evaluated rows it has not answered (default: ask "
+        "nothing; needs TYPESAFE_API_KEY when above zero)",
+    )
     p.add_argument("--jev-n", type=int, default=40_000)
     p.add_argument("--refit", action="store_true", help="ignore cached fold predictions")
     p.add_argument("--resamples", type=int, default=RESAMPLES)
@@ -446,6 +481,13 @@ def main(argv: list[str] | None = None) -> int:
                 sub,
                 [ARM4, ARM2, ARM5_OLD, ARM3, ARM5],
                 [ARM4, ARM2, ARM5_OLD, ARM5],
+                args.resamples,
+            )
+        if frame[f"score.{ARM4_ALL}"].notna().all():
+            result[scope]["arm4_all_rows"] = summarize(
+                part,
+                [ARM4_ALL, ARM2, ARM5_OLD, ARM3, ARM5],
+                [ARM4_ALL, ARM2, ARM5_OLD, ARM5],
                 args.resamples,
             )
         print(f"{scope} summarized", file=sys.stderr, flush=True)

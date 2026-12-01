@@ -4,15 +4,16 @@
 Version 0.1.0 (``rework_risk_arm``) reads the merge-time text as hashed word
 counts. This version reads it through arm 3's frontier chat model instead: the
 same redaction, the same ``jev-state`` construction, the same prompt and the
-same model (``llm_arm``). The model's stated probability and its 14 answers
-become inputs, next to the frozen ``feature.*`` columns, of a model fitted on
-outcome labels.
+same model (``llm_arm``). The model's stated probability becomes an input, next
+to the frozen ``feature.*`` columns, of a model fitted on outcome labels. Its 14
+answers were tried as inputs too and are not used by the frozen stacker.
 
 Fitted parts, all on the gate's training rows (development repos only):
 
 * **Feature model**: arm 2's gradient boosting on the ``feature.*`` columns, on
   every training row.
-* **Stacker**: fitted on a sample of the training rows, because every sampled
+* **Stacker**: a logistic regression on the feature model's log-odds and the
+  log-odds of the stated probability, fitted on a sample of the training rows, because every sampled
   row costs one model request: every positive and a fixed random share of the
   negatives, weighted back to the population. Its ``feature.*`` input for those
   rows is cross-fitted by repo, so it is fitted on what it will see at scoring.
@@ -108,7 +109,12 @@ class Config:
         return {"family": self.family, "inputs": list(self.inputs), "params": dict(own)}
 
 
-FROZEN = Config()
+# Frozen 2026-11-30. Selected on macro top-decile capture over leave-repo-out development
+# folds with a time split, among six stackers in two families (docs/arbiter/hok-3028-arm-5-v2.md).
+# The stacker reads the feature model's log-odds and the log-odds of the frontier model's
+# stated probability. The 14 answers are still requested, because the request is arm 3's and
+# is not changed, but the frozen stacker does not read them: they added nothing.
+FROZEN = Config(family="logistic", inputs=("feature_logit", "llm_logit"))
 
 
 def frozen_sha256() -> str:
@@ -472,9 +478,10 @@ class ReworkRiskV2Arm:
     """
 
     arm_id = ARM_ID
-    # USD per row not yet cached, at list price. Measured on development rows: see
-    # docs/arbiter/hok-3028-arm-5-v2.md. With HOK3028_V2_BATCH=1 the price is half of this.
-    expected_usd_per_row = 0.037
+    # USD per row not yet cached, at list price: the mean over 6,431 random development
+    # negatives, weighted with positives (0.049 each) at a 2% base rate. With
+    # HOK3028_V2_BATCH=1 the price is half of this.
+    expected_usd_per_row = 0.031
 
     def __init__(self, reader: Reader | None = None, config: Config = FROZEN) -> None:
         self._reader = reader

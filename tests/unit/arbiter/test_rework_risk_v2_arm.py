@@ -214,3 +214,14 @@ def test_the_bootstrap_capture_equals_the_reference_capture():
         w = rng.choice([1.0, 7.5, 40.0], n)
         a, b = fast_capture(y, score, w), capture(y, score, w)
         assert (a is None and b is None) or a == pytest.approx(b)
+
+
+def test_the_frozen_arm_has_not_changed():
+    # Any change to the stacker, the sample, the feature model or arm 3's request needs a new
+    # version. The frozen stacker reads the feature model's score and the stated probability.
+    assert v2.FROZEN.identity() == {
+        "family": "logistic",
+        "inputs": ["feature_logit", "llm_logit"],
+        "params": {"C": 1.0, "max_iter": 2000},
+    }
+    assert v2.frozen_sha256() == "f2830f71ba6d5ece63e274a41aae7d04e669323412a056c8ce24853e63156f6a"

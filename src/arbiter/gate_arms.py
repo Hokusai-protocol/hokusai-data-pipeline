@@ -15,6 +15,7 @@ import pandas as pd
 
 from src.arbiter.baselines import fit_and_score
 from src.arbiter.gate import REHEARSAL_VERSION, ArmAdapter, ArmContext
+from src.arbiter.jev_gate import JevSteelmanArm
 from src.arbiter.llm_arm import FrontierLlmArm
 from src.arbiter.rework_risk_arm import ReworkRiskArm
 from src.arbiter.rework_risk_v2_arm import ReworkRiskV2Arm
@@ -106,6 +107,7 @@ ARM_FACTORIES: dict[str, Callable[[], ArmAdapter]] = {
     BaselineArms.arm_id: BaselineArms,
     STAND_IN_ID: RehearsalStandIns,
     FrontierLlmArm.arm_id: FrontierLlmArm,
+    JevSteelmanArm.arm_id: JevSteelmanArm,
     ReworkRiskArm.arm_id: ReworkRiskArm,
     ReworkRiskV2Arm.arm_id: ReworkRiskV2Arm,
 }

@@ -59,6 +59,12 @@ class MyArm:
   `requirements-arbiter.txt`; see `hok-3027-frontier-llm-arm.md`.
 - Arm 5 is registered as `hok-3028-rework-risk`. It needs `--content-root` set
   to the corpus root and no extra packages; see `hok-3028-arm-5.md`.
+- Arm 5 has a second version, `rework-risk/0.2.0`, registered as
+  `hok-3028-rework-risk-v2`. List one of the two, never both. It asks arm 3's
+  frontier model about every row and needs `ANTHROPIC_API_KEY` and
+  `HOK3028_V2_MAX_USD`; see `hok-3028-arm-5-v2.md`.
+- Arm 4 is registered as `hok-3026-jev-steelman`. It needs `TYPESAFE_API_KEY`
+  and `HOK3026_MAX_USD`; see `src/arbiter/jev_gate.py`.
 
 ## Running it
 
