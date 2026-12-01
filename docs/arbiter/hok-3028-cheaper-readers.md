@@ -15,10 +15,11 @@ interval (cheaper minus frontier) is above −8 points.
 | Reader | Stacked capture | Frontier reader | Difference (95% interval) | Verdict |
 | --- | --- | --- | --- | --- |
 | `claude-haiku-5-5` | 25.5% | 39.4% | −13.9 pp (−20.3 to −3.5) | **Not adoptable** |
+| GLM 5.3 Flash | 30.0% | 39.4% | −9.4 pp (−16.2 to −0.5) | **Not adoptable** |
 | Kimi K3.1 Pro | not evaluated | | | **No verdict**: stopped at the spend cap after a 100-row pilot |
 
-Haiku fails both parts of the rule. It is lower than the frontier reader in 11
-of 12 repos.
+Haiku and GLM each fail both parts of the rule. Each is lower than the frontier
+reader in 11 of 12 repos.
 
 ## Haiku 5.5
 
@@ -62,6 +63,45 @@ positives. Chance for capture is 10%.
   time. The other rows went through the Batches API, which has no per-request
   latency.
 
+## GLM 5.3 Flash
+
+Model `z-ai/glm-5.3-flash-20260826` (open weights, MIT, released 2026-08-26),
+through OpenRouter pinned to one US endpoint, Wafer (`wafer/us`), with no
+fallback. That endpoint serves a 4-bit (nvfp4) version, so these numbers are
+for that endpoint, not the full-precision weights. Reasoning effort `high`: the
+frontier arm's `medium` does not exist for this model. It was added after the
+Kimi pilot, at the owner's suggestion, in place of Kimi.
+
+Same 3,844 held-out rows (1,728 positives, 12 repos).
+
+| Macro top-decile capture | GLM | Frontier | GLM minus frontier |
+| --- | --- | --- | --- |
+| Stacked, all rows | 30.0% | 39.4% | −9.4 pp (−16.2 to −0.5) |
+| Stated probability, all rows | 28.6% | 37.4% | −8.8 pp (−16.1 to −1.0) |
+| After cutoff | no rows | | |
+
+| Calibration, all rows | GLM | Frontier | GLM minus frontier |
+| --- | --- | --- | --- |
+| Brier, stacked | 0.0164 | 0.0160 | +0.0004 (+0.0002 to +0.0006) |
+| ECE, stacked | 0.0138 | 0.0096 | +0.0042 (+0.0013 to +0.0058) |
+| Mean stated probability (true rate 2.0%) | 5.5% | 10.1% | |
+
+- **Ranking.** GLM is ahead of Haiku (30.0% against 25.5% stacked) but well
+  short of the frontier reader. Its stated probability alone is higher than
+  the frontier reader's in none of the 12 repos.
+- **After cutoff.** Z.ai states no knowledge cutoff. The owner accepted the
+  release date, 2026-08-26, as a bound. The held-out window ends 2026-08-01,
+  so no held-out row is after it and there is no after-cutoff figure.
+- **Calibration.** GLM states 5.5%, closer to the true rate than either other
+  reader, but still almost three times it. Its stacked probabilities are
+  slightly worse than the frontier reader's.
+- **Answers.** 12,361 of 12,362 rows were answered. One request ended with a
+  provider error and no answer (0.008%). It is a stacker training row, so it
+  was left out of the fit; no held-out row needed the fallback.
+- **Cost.** 5.47 USD for 12,362 rows: 0.0004 USD a PR at the synchronous price,
+  against 0.016 for the frontier reader through batches.
+- **Latency.** Median 4.9 s, 90th percentile 8.8 s, over every row.
+
 ## Kimi K3.1 Pro: pilot only
 
 Model `moonshotai/kimi-k3.1-pro` (open weights, released November 2026),
@@ -101,11 +141,11 @@ reader through batches (0.016) and 60% against its list price (0.031).
 - **Check.** The script recomputes the frontier reader on the same folds and
   reproduces the published 0.2.0 numbers: 39.4% stacked, 37.4% stated, Brier
   0.0160, ECE 0.0096.
-- **Unanswered rows** (rule fixed before the run; no row needed it): the
+- **Unanswered rows** (rule fixed before the run; no held-out row needed it): the
   stacked score falls back to the frozen recipe's feature-only logistic, and
   the row is ranked last by stated probability.
-- **Spend.** 7.49 USD in total, under a 100 USD cap enforced in code across
-  both readers (`cheaper_readers.Budget`).
+- **Spend.** 12.96 USD in total, under a 100 USD cap enforced in code across
+  all readers (`cheaper_readers.Budget`).
 
 Target cr-0.2.0, reverted or repaired within 30 days. Numbers are in
 `hok-3028-cheaper-readers.json`, written by
@@ -117,7 +157,8 @@ Target cr-0.2.0, reverted or repaired within 30 days. Numbers are in
 export ANTHROPIC_API_KEY=... OPENROUTER_API_KEY=... HOKUSAI_SCAN_CMD=...
 python scripts/arbiter/run_cheaper_readers.py --reader haiku --sync-first 200 --batch
 python scripts/arbiter/run_cheaper_readers.py --reader kimi --limit 100
-python scripts/arbiter/eval_cheaper_readers.py --readers haiku --pilots kimi \
+python scripts/arbiter/run_cheaper_readers.py --reader glm
+python scripts/arbiter/eval_cheaper_readers.py --readers haiku glm --pilots kimi \
   --public-out docs/arbiter/hok-3028-cheaper-readers.json
 ```
 
@@ -127,9 +168,9 @@ caches name repos and must stay outside git and cloud-synced folders.
 ## Disclosures
 
 - The redacted merge-time state of 12,362 public-repo development PRs was sent
-  to the Anthropic API, and of 100 to OpenRouter and Wafer. These are the rows
-  already sent to Anthropic for 0.2.0.
-- Data terms as read on 2026-11-30: Anthropic does not train on API inputs by
+  to the Anthropic API, and to OpenRouter and Wafer: all 12,362 for GLM and
+  100 for Kimi. These are the rows already sent to Anthropic for 0.2.0.
+- Data terms as read on 2026-11-30 and 2026-12-01: Anthropic does not train on API inputs by
   default. OpenRouter's privacy pages state no default retention period for
   synchronous requests. Wafer's terms state neither a retention period nor a
   position on training, and its privacy policy could not be read.

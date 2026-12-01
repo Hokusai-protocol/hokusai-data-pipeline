@@ -48,6 +48,8 @@ def test_requests_carry_arm_3s_instructions_schema_and_state() -> None:
         "allow_fallbacks": False,
         "require_parameters": True,
     }
+    glm = cr.openrouter_body(cr.GLM, STATE)
+    assert glm == {**body, "model": "z-ai/glm-5.3-flash-20260826"}
 
 
 def test_answers_are_settled_by_arm_3s_rule() -> None:
@@ -87,3 +89,4 @@ def test_cheaper_readers_are_not_gate_arms() -> None:
     assert "cheaper" not in registered
     assert "haiku" not in registered
     assert "kimi" not in registered
+    assert "glm" not in registered

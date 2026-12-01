@@ -55,6 +55,101 @@
     }
   },
   "readers": {
+    "glm": {
+      "after_own_cutoff": {
+        "raw_stated_probability": {
+          "positives": 0,
+          "repos": 0,
+          "rows": 0
+        },
+        "stacked": {
+          "positives": 0,
+          "repos": 0,
+          "rows": 0
+        }
+      },
+      "all": {
+        "raw_stated_probability": {
+          "cheaper_capture": 0.2864,
+          "cheaper_minus_frontier": -0.0878,
+          "ci95": [
+            -0.1613,
+            -0.0097
+          ],
+          "frontier_capture": 0.3742,
+          "positives": 1728,
+          "repos": 12,
+          "repos_cheaper_higher": 0,
+          "rows": 3844
+        },
+        "stacked": {
+          "brier_cheaper_minus_frontier": 0.0004,
+          "brier_ci95": [
+            0.0002,
+            0.0006
+          ],
+          "cheaper_brier": 0.0164,
+          "cheaper_capture": 0.2996,
+          "cheaper_ece": 0.0138,
+          "cheaper_minus_frontier": -0.0944,
+          "ci95": [
+            -0.1616,
+            -0.0045
+          ],
+          "ece_cheaper_minus_frontier": 0.0042,
+          "ece_ci95": [
+            0.0013,
+            0.0058
+          ],
+          "frontier_brier": 0.016,
+          "frontier_capture": 0.394,
+          "frontier_ece": 0.0096,
+          "positives": 1728,
+          "repos": 12,
+          "repos_cheaper_higher": 1,
+          "rows": 3844
+        }
+      },
+      "evaluated_rows_unanswered": 0,
+      "knowledge_cutoff": "2026-08-26",
+      "knowledge_cutoff_source": "not stated by Z.ai; the release date, an upper bound, accepted by the owner 2026-12-01",
+      "model": "z-ai/glm-5.3-flash-20260826",
+      "provider": "OpenRouter, pinned to Wafer (wafer/us)",
+      "requests": {
+        "answered": 12361,
+        "errors": {
+          "stop_error": 1
+        },
+        "mean_tokens_per_request": {
+          "cached_input_tokens": 1524,
+          "input_tokens": 6626,
+          "output_tokens": 901,
+          "reasoning_tokens": 769
+        },
+        "median_latency_s": 4.85,
+        "models": [
+          "z-ai/glm-5.3-flash"
+        ],
+        "p90_latency_s": 8.78,
+        "records": 12362,
+        "served_by": [
+          "Wafer"
+        ],
+        "synchronous_requests": 12362,
+        "usd": 5.4711,
+        "usd_per_request": 0.0004
+      },
+      "stated_against_truth": {
+        "answered_rows": 3844,
+        "mean_stated_probability": 0.0547,
+        "true_rate": 0.02
+      },
+      "verdict": {
+        "adoptable": false,
+        "ci_lower_bound_above_minus_8pp": false,
+        "within_3pp": false
+      }
+    },
     "haiku": {
       "after_own_cutoff": {
         "raw_stated_probability": {
@@ -197,12 +292,13 @@
     "evaluated_rows": 3844,
     "largest_fold_training_rows_unanswered": {
       "frontier": 0,
+      "glm": 1,
       "haiku": 0
     },
     "sample_rows": 12362,
     "stacker_training_rows": 8016
   },
-  "spent_usd_all_readers": 7.491,
+  "spent_usd_all_readers": 12.9621,
   "unanswered_rows": {
     "raw_stated_probability": "ranked last",
     "stacked": "the frozen recipe's feature-only fallback"

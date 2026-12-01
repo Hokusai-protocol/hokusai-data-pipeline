@@ -111,12 +111,28 @@ KIMI = ReaderModel(
     batch_price_factor=None,
     key_variable="OPENROUTER_API_KEY",
 )
-READERS: Mapping[str, ReaderModel] = {HAIKU.name: HAIKU, KIMI.name: KIMI}
+# GLM 5.3 Flash, open weights (MIT), released 2026-08-26, through the same pinned endpoint,
+# which serves a 4-bit (nvfp4) version. Z.ai states no knowledge cutoff; the owner accepted the
+# release date as a bound: nothing merged after it can be in training.
+GLM = ReaderModel(
+    name="glm",
+    model="z-ai/glm-5.3-flash-20260826",
+    provider="OpenRouter, pinned to Wafer (wafer/us)",
+    knowledge_cutoff="2026-08-26",
+    cutoff_source="not stated by Z.ai; the release date, an upper bound, accepted by the owner "
+    "2026-12-01",
+    # OpenRouter's listed prices for the wafer/us endpoint, read 2026-12-01. As for Kimi, what
+    # was billed is OpenRouter's own ``usage.cost``.
+    usd_per_mtok={"input_tokens": 0.042, "output_tokens": 0.184},
+    batch_price_factor=None,
+    key_variable="OPENROUTER_API_KEY",
+)
+READERS: Mapping[str, ReaderModel] = {HAIKU.name: HAIKU, KIMI.name: KIMI, GLM.name: GLM}
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_PROVIDER = {"only": ["wafer/us"], "allow_fallbacks": False, "require_parameters": True}
-# Kimi offers low, high and max; arm 3's ``medium`` does not exist. The owner chose high.
-KIMI_EFFORT = "high"
+# Kimi and GLM offer low, high and max; arm 3's ``medium`` does not exist. The owner chose high.
+OPENROUTER_EFFORT = "high"
 
 
 def cache_path(reader: ReaderModel, private: Path) -> Path:
@@ -212,7 +228,7 @@ def openrouter_body(reader: ReaderModel, state: Mapping[str, Any]) -> dict[str, 
             "type": "json_schema",
             "json_schema": {"name": "answer", "strict": True, "schema": la.output_schema()},
         },
-        "reasoning": {"effort": KIMI_EFFORT},
+        "reasoning": {"effort": OPENROUTER_EFFORT},
         "provider": OPENROUTER_PROVIDER,
         "usage": {"include": True},
     }
