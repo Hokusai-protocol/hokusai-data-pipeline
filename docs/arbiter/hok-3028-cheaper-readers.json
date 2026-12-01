@@ -1,0 +1,306 @@
+{
+  "bootstrap": {
+    "resamples": 2000,
+    "seed": 20261130
+  },
+  "decision_rule": {
+    "paired_ci95_lower_bound_above": -0.08,
+    "stacked_capture_no_more_than_below_frontier": 0.03
+  },
+  "experiment": "cheaper readers for rework-risk/0.2.0; not a gate arm",
+  "folds": {
+    "eval_from": "2026-02-01",
+    "eval_until": "2026-08-01"
+  },
+  "frontier_reader": {
+    "effort": "medium",
+    "knowledge_cutoff": "2026-06-30",
+    "model": "claude-opus-5-5"
+  },
+  "frontier_stated_against_truth": {
+    "answered_rows": 3844,
+    "mean_stated_probability": 0.1009,
+    "true_rate": 0.02
+  },
+  "issue": "HOK-3028",
+  "pilots": {
+    "kimi": {
+      "knowledge_cutoff": "2025-12-31",
+      "knowledge_cutoff_source": "not stated by Moonshot; unverified third-party listing '2025-12', accepted by the owner 2026-11-30",
+      "model": "moonshotai/kimi-k3.1-pro",
+      "provider": "OpenRouter, pinned to Wafer (wafer/us)",
+      "requests": {
+        "answered": 100,
+        "errors": {},
+        "mean_tokens_per_request": {
+          "cached_input_tokens": 862,
+          "input_tokens": 5391,
+          "output_tokens": 1274,
+          "reasoning_tokens": 1148
+        },
+        "median_latency_s": 44.19,
+        "models": [
+          "moonshotai/kimi-k3.1-pro"
+        ],
+        "p90_latency_s": 90.01,
+        "records": 100,
+        "served_by": [
+          "Wafer"
+        ],
+        "synchronous_requests": 100,
+        "usd": 1.2513,
+        "usd_per_request": 0.0125
+      },
+      "verdict": null
+    }
+  },
+  "readers": {
+    "glm": {
+      "after_own_cutoff": {
+        "raw_stated_probability": {
+          "positives": 0,
+          "repos": 0,
+          "rows": 0
+        },
+        "stacked": {
+          "positives": 0,
+          "repos": 0,
+          "rows": 0
+        }
+      },
+      "all": {
+        "raw_stated_probability": {
+          "cheaper_capture": 0.2864,
+          "cheaper_minus_frontier": -0.0878,
+          "ci95": [
+            -0.1613,
+            -0.0097
+          ],
+          "frontier_capture": 0.3742,
+          "positives": 1728,
+          "repos": 12,
+          "repos_cheaper_higher": 0,
+          "rows": 3844
+        },
+        "stacked": {
+          "brier_cheaper_minus_frontier": 0.0004,
+          "brier_ci95": [
+            0.0002,
+            0.0006
+          ],
+          "cheaper_brier": 0.0164,
+          "cheaper_capture": 0.2996,
+          "cheaper_ece": 0.0138,
+          "cheaper_minus_frontier": -0.0944,
+          "ci95": [
+            -0.1616,
+            -0.0045
+          ],
+          "ece_cheaper_minus_frontier": 0.0042,
+          "ece_ci95": [
+            0.0013,
+            0.0058
+          ],
+          "frontier_brier": 0.016,
+          "frontier_capture": 0.394,
+          "frontier_ece": 0.0096,
+          "positives": 1728,
+          "repos": 12,
+          "repos_cheaper_higher": 1,
+          "rows": 3844
+        }
+      },
+      "evaluated_rows_unanswered": 0,
+      "knowledge_cutoff": "2026-08-26",
+      "knowledge_cutoff_source": "not stated by Z.ai; the release date, an upper bound, accepted by the owner 2026-12-01",
+      "model": "z-ai/glm-5.3-flash-20260826",
+      "provider": "OpenRouter, pinned to Wafer (wafer/us)",
+      "requests": {
+        "answered": 12361,
+        "errors": {
+          "stop_error": 1
+        },
+        "mean_tokens_per_request": {
+          "cached_input_tokens": 1524,
+          "input_tokens": 6626,
+          "output_tokens": 901,
+          "reasoning_tokens": 769
+        },
+        "median_latency_s": 4.85,
+        "models": [
+          "z-ai/glm-5.3-flash"
+        ],
+        "p90_latency_s": 8.78,
+        "records": 12362,
+        "served_by": [
+          "Wafer"
+        ],
+        "synchronous_requests": 12362,
+        "usd": 5.4711,
+        "usd_per_request": 0.0004
+      },
+      "stated_against_truth": {
+        "answered_rows": 3844,
+        "mean_stated_probability": 0.0547,
+        "true_rate": 0.02
+      },
+      "verdict": {
+        "adoptable": false,
+        "ci_lower_bound_above_minus_8pp": false,
+        "within_3pp": false
+      }
+    },
+    "haiku": {
+      "after_own_cutoff": {
+        "raw_stated_probability": {
+          "cheaper_capture": 0.337,
+          "cheaper_minus_frontier": -0.1328,
+          "ci95": [
+            -0.2544,
+            -0.0174
+          ],
+          "frontier_capture": 0.4698,
+          "positives": 263,
+          "repos": 6,
+          "repos_cheaper_higher": 1,
+          "rows": 579
+        },
+        "stacked": {
+          "brier_cheaper_minus_frontier": 0.0006,
+          "brier_ci95": [
+            0.0002,
+            0.0009
+          ],
+          "cheaper_brier": 0.0176,
+          "cheaper_capture": 0.3353,
+          "cheaper_ece": 0.0169,
+          "cheaper_minus_frontier": -0.1177,
+          "ci95": [
+            -0.244,
+            0.0099
+          ],
+          "ece_cheaper_minus_frontier": 0.0032,
+          "ece_ci95": [
+            -0.0005,
+            0.009
+          ],
+          "frontier_brier": 0.0171,
+          "frontier_capture": 0.453,
+          "frontier_ece": 0.0137,
+          "positives": 263,
+          "repos": 6,
+          "repos_cheaper_higher": 1,
+          "rows": 579
+        }
+      },
+      "all": {
+        "raw_stated_probability": {
+          "cheaper_capture": 0.276,
+          "cheaper_minus_frontier": -0.0982,
+          "ci95": [
+            -0.1708,
+            -0.0141
+          ],
+          "frontier_capture": 0.3742,
+          "positives": 1728,
+          "repos": 12,
+          "repos_cheaper_higher": 0,
+          "rows": 3844
+        },
+        "stacked": {
+          "brier_cheaper_minus_frontier": 0.0004,
+          "brier_ci95": [
+            0.0002,
+            0.0007
+          ],
+          "cheaper_brier": 0.0165,
+          "cheaper_capture": 0.255,
+          "cheaper_ece": 0.0145,
+          "cheaper_minus_frontier": -0.139,
+          "ci95": [
+            -0.2026,
+            -0.0345
+          ],
+          "ece_cheaper_minus_frontier": 0.005,
+          "ece_ci95": [
+            0.0019,
+            0.0071
+          ],
+          "frontier_brier": 0.016,
+          "frontier_capture": 0.394,
+          "frontier_ece": 0.0096,
+          "positives": 1728,
+          "repos": 12,
+          "repos_cheaper_higher": 1,
+          "rows": 3844
+        }
+      },
+      "evaluated_rows_unanswered": 0,
+      "knowledge_cutoff": "2026-06-30",
+      "knowledge_cutoff_source": "platform.claude.com models overview, 'Reliable knowledge cutoff: Jun 2026', read 2026-11-30",
+      "model": "claude-haiku-5-5",
+      "provider": "Anthropic API",
+      "requests": {
+        "answered": 12362,
+        "errors": {},
+        "mean_tokens_per_request": {
+          "cache_creation_input_tokens": 2,
+          "cache_read_input_tokens": 3229,
+          "input_tokens": 8157,
+          "output_tokens": 298
+        },
+        "median_latency_s": 1.53,
+        "models": [
+          "claude-haiku-5-5"
+        ],
+        "p90_latency_s": 4.07,
+        "records": 12362,
+        "served_by": [],
+        "synchronous_requests": 200,
+        "usd": 6.2397,
+        "usd_per_request": 0.0005
+      },
+      "stated_against_truth": {
+        "answered_rows": 3844,
+        "mean_stated_probability": 0.0878,
+        "true_rate": 0.02
+      },
+      "verdict": {
+        "adoptable": false,
+        "ci_lower_bound_above_minus_8pp": false,
+        "within_3pp": false
+      }
+    }
+  },
+  "recipe": {
+    "arm_version": "rework-risk/0.2.0",
+    "stacker": {
+      "family": "logistic",
+      "inputs": [
+        "feature_logit",
+        "llm_logit"
+      ],
+      "params": {
+        "C": 1.0,
+        "max_iter": 2000
+      }
+    }
+  },
+  "sample": {
+    "development_repos": 12,
+    "evaluated_positives": 1728,
+    "evaluated_rows": 3844,
+    "largest_fold_training_rows_unanswered": {
+      "frontier": 0,
+      "glm": 1,
+      "haiku": 0
+    },
+    "sample_rows": 12362,
+    "stacker_training_rows": 8016
+  },
+  "spent_usd_all_readers": 12.9621,
+  "unanswered_rows": {
+    "raw_stated_probability": "ranked last",
+    "stacked": "the frozen recipe's feature-only fallback"
+  }
+}

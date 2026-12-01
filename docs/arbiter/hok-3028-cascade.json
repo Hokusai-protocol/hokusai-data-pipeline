@@ -1,0 +1,708 @@
+{
+  "bootstrap": {
+    "escalated_set": "fixed on the full held-out rows, not chosen again in each resample",
+    "resamples": 2000,
+    "seed": 20261130
+  },
+  "decision_rule": {
+    "capture_no_more_than_below_frontier": 0.03,
+    "paired_ci95_lower_bound_above": -0.08,
+    "shares_that_decide_up_to": 0.5
+  },
+  "experiment": "two-stage cascade for rework-risk/0.2.0 from cached predictions; not a gate arm, not a frozen model",
+  "final_probability": "frozen 0.2.0 probability if escalated, else the first stage's own",
+  "first_stages": {
+    "glm": {
+      "check_full_escalation_capture": 0.394,
+      "first_stage_alone": {
+        "brier": 0.0164,
+        "capture": 0.2996,
+        "ece": 0.0138
+      },
+      "first_stage_usd_per_pr": {
+        "batch": 0.0004,
+        "list": 0.0004
+      },
+      "label": "GLM 5.3 Flash, stacked score",
+      "shares": [
+        {
+          "brier": 0.0162,
+          "brier_ci95": [
+            0.0,
+            0.0003
+          ],
+          "brier_minus_frontier": 0.0002,
+          "capture": 0.2913,
+          "cascade_minus_frontier": -0.1027,
+          "ci95": [
+            -0.1544,
+            -0.0043
+          ],
+          "ece": 0.012,
+          "ece_ci95": [
+            0.0006,
+            0.0043
+          ],
+          "ece_minus_frontier": 0.0025,
+          "escalated_held_out_positives": 541,
+          "escalated_held_out_rows": 750,
+          "escalated_share_of_weight": 0.1031,
+          "first_stage_recall_macro": 0.2996,
+          "first_stage_recall_pooled": 0.3131,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 0,
+          "share": 0.1,
+          "usd_per_pr": {
+            "batch": 0.002,
+            "list": 0.0035
+          },
+          "viable": false
+        },
+        {
+          "brier": 0.0161,
+          "brier_ci95": [
+            0.0,
+            0.0002
+          ],
+          "brier_minus_frontier": 0.0001,
+          "capture": 0.3386,
+          "cascade_minus_frontier": -0.0554,
+          "ci95": [
+            -0.1067,
+            0.0121
+          ],
+          "ece": 0.0112,
+          "ece_ci95": [
+            0.0002,
+            0.0034
+          ],
+          "ece_minus_frontier": 0.0017,
+          "escalated_held_out_positives": 805,
+          "escalated_held_out_rows": 1224,
+          "escalated_share_of_weight": 0.2029,
+          "first_stage_recall_macro": 0.4675,
+          "first_stage_recall_pooled": 0.4659,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 1,
+          "share": 0.2,
+          "usd_per_pr": {
+            "batch": 0.0036,
+            "list": 0.0066
+          },
+          "viable": false
+        },
+        {
+          "brier": 0.0161,
+          "brier_ci95": [
+            -0.0,
+            0.0002
+          ],
+          "brier_minus_frontier": 0.0001,
+          "capture": 0.3412,
+          "cascade_minus_frontier": -0.0528,
+          "ci95": [
+            -0.0942,
+            0.004
+          ],
+          "ece": 0.011,
+          "ece_ci95": [
+            -0.0,
+            0.0028
+          ],
+          "ece_minus_frontier": 0.0015,
+          "escalated_held_out_positives": 1022,
+          "escalated_held_out_rows": 1651,
+          "escalated_share_of_weight": 0.3025,
+          "first_stage_recall_macro": 0.5829,
+          "first_stage_recall_pooled": 0.5914,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 0,
+          "share": 0.3,
+          "usd_per_pr": {
+            "batch": 0.0052,
+            "list": 0.0097
+          },
+          "viable": false
+        },
+        {
+          "brier": 0.0161,
+          "brier_ci95": [
+            -0.0,
+            0.0001
+          ],
+          "brier_minus_frontier": 0.0001,
+          "capture": 0.3723,
+          "cascade_minus_frontier": -0.0217,
+          "ci95": [
+            -0.0659,
+            0.0247
+          ],
+          "ece": 0.0107,
+          "ece_ci95": [
+            -0.0,
+            0.0024
+          ],
+          "ece_minus_frontier": 0.0011,
+          "escalated_held_out_positives": 1183,
+          "escalated_held_out_rows": 2025,
+          "escalated_share_of_weight": 0.4031,
+          "first_stage_recall_macro": 0.6829,
+          "first_stage_recall_pooled": 0.6846,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 3,
+          "share": 0.4,
+          "usd_per_pr": {
+            "batch": 0.0068,
+            "list": 0.0128
+          },
+          "viable": true
+        },
+        {
+          "brier": 0.0161,
+          "brier_ci95": [
+            -0.0,
+            0.0001
+          ],
+          "brier_minus_frontier": 0.0,
+          "capture": 0.3786,
+          "cascade_minus_frontier": -0.0154,
+          "ci95": [
+            -0.0461,
+            0.0263
+          ],
+          "ece": 0.0108,
+          "ece_ci95": [
+            -0.0002,
+            0.0021
+          ],
+          "ece_minus_frontier": 0.0012,
+          "escalated_held_out_positives": 1334,
+          "escalated_held_out_rows": 2386,
+          "escalated_share_of_weight": 0.5029,
+          "first_stage_recall_macro": 0.7511,
+          "first_stage_recall_pooled": 0.772,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 3,
+          "share": 0.5,
+          "usd_per_pr": {
+            "batch": 0.0084,
+            "list": 0.0159
+          },
+          "viable": true
+        },
+        {
+          "brier": 0.016,
+          "brier_ci95": [
+            -0.0,
+            0.0
+          ],
+          "brier_minus_frontier": 0.0,
+          "capture": 0.3908,
+          "cascade_minus_frontier": -0.0032,
+          "ci95": [
+            -0.0136,
+            0.0186
+          ],
+          "ece": 0.0096,
+          "ece_ci95": [
+            -0.0005,
+            0.001
+          ],
+          "ece_minus_frontier": 0.0001,
+          "escalated_held_out_positives": 1578,
+          "escalated_held_out_rows": 3162,
+          "escalated_share_of_weight": 0.7524,
+          "first_stage_recall_macro": 0.906,
+          "first_stage_recall_pooled": 0.9132,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 0,
+          "share": 0.75,
+          "usd_per_pr": {
+            "batch": 0.0124,
+            "list": 0.0237
+          },
+          "viable": true
+        }
+      ],
+      "verdict": {
+        "smallest_viable_share": 0.4,
+        "usd_per_pr_at_that_share": {
+          "batch": 0.0068,
+          "list": 0.0128
+        },
+        "viable": true
+      }
+    },
+    "haiku": {
+      "check_full_escalation_capture": 0.394,
+      "first_stage_alone": {
+        "brier": 0.0165,
+        "capture": 0.255,
+        "ece": 0.0145
+      },
+      "first_stage_usd_per_pr": {
+        "batch": 0.0005,
+        "list": 0.001
+      },
+      "label": "claude-haiku-5-5, stacked score",
+      "shares": [
+        {
+          "brier": 0.0163,
+          "brier_ci95": [
+            0.0001,
+            0.0004
+          ],
+          "brier_minus_frontier": 0.0002,
+          "capture": 0.2426,
+          "cascade_minus_frontier": -0.1514,
+          "ci95": [
+            -0.2012,
+            -0.0344
+          ],
+          "ece": 0.0129,
+          "ece_ci95": [
+            0.0011,
+            0.0054
+          ],
+          "ece_minus_frontier": 0.0033,
+          "escalated_held_out_positives": 478,
+          "escalated_held_out_rows": 688,
+          "escalated_share_of_weight": 0.1026,
+          "first_stage_recall_macro": 0.255,
+          "first_stage_recall_pooled": 0.2766,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 1,
+          "share": 0.1,
+          "usd_per_pr": {
+            "batch": 0.0021,
+            "list": 0.0041
+          },
+          "viable": false
+        },
+        {
+          "brier": 0.0162,
+          "brier_ci95": [
+            0.0,
+            0.0002
+          ],
+          "brier_minus_frontier": 0.0001,
+          "capture": 0.3309,
+          "cascade_minus_frontier": -0.0631,
+          "ci95": [
+            -0.1197,
+            0.0108
+          ],
+          "ece": 0.0127,
+          "ece_ci95": [
+            0.0007,
+            0.0045
+          ],
+          "ece_minus_frontier": 0.0031,
+          "escalated_held_out_positives": 773,
+          "escalated_held_out_rows": 1192,
+          "escalated_share_of_weight": 0.2029,
+          "first_stage_recall_macro": 0.453,
+          "first_stage_recall_pooled": 0.4473,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 3,
+          "share": 0.2,
+          "usd_per_pr": {
+            "batch": 0.0037,
+            "list": 0.0072
+          },
+          "viable": false
+        },
+        {
+          "brier": 0.0162,
+          "brier_ci95": [
+            0.0,
+            0.0002
+          ],
+          "brier_minus_frontier": 0.0001,
+          "capture": 0.3481,
+          "cascade_minus_frontier": -0.0459,
+          "ci95": [
+            -0.0875,
+            0.0164
+          ],
+          "ece": 0.0122,
+          "ece_ci95": [
+            0.0008,
+            0.0039
+          ],
+          "ece_minus_frontier": 0.0026,
+          "escalated_held_out_positives": 1007,
+          "escalated_held_out_rows": 1633,
+          "escalated_share_of_weight": 0.3021,
+          "first_stage_recall_macro": 0.5983,
+          "first_stage_recall_pooled": 0.5828,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 1,
+          "share": 0.3,
+          "usd_per_pr": {
+            "batch": 0.0053,
+            "list": 0.0103
+          },
+          "viable": false
+        },
+        {
+          "brier": 0.0161,
+          "brier_ci95": [
+            0.0,
+            0.0001
+          ],
+          "brier_minus_frontier": 0.0001,
+          "capture": 0.3649,
+          "cascade_minus_frontier": -0.0291,
+          "ci95": [
+            -0.0608,
+            0.0154
+          ],
+          "ece": 0.0115,
+          "ece_ci95": [
+            0.0005,
+            0.0031
+          ],
+          "ece_minus_frontier": 0.002,
+          "escalated_held_out_positives": 1173,
+          "escalated_held_out_rows": 2013,
+          "escalated_share_of_weight": 0.4024,
+          "first_stage_recall_macro": 0.6868,
+          "first_stage_recall_pooled": 0.6788,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 1,
+          "share": 0.4,
+          "usd_per_pr": {
+            "batch": 0.0069,
+            "list": 0.0134
+          },
+          "viable": true
+        },
+        {
+          "brier": 0.0161,
+          "brier_ci95": [
+            -0.0,
+            0.0001
+          ],
+          "brier_minus_frontier": 0.0,
+          "capture": 0.3786,
+          "cascade_minus_frontier": -0.0154,
+          "ci95": [
+            -0.0385,
+            0.0163
+          ],
+          "ece": 0.0113,
+          "ece_ci95": [
+            0.0005,
+            0.0028
+          ],
+          "ece_minus_frontier": 0.0017,
+          "escalated_held_out_positives": 1356,
+          "escalated_held_out_rows": 2406,
+          "escalated_share_of_weight": 0.502,
+          "first_stage_recall_macro": 0.7764,
+          "first_stage_recall_pooled": 0.7847,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 1,
+          "share": 0.5,
+          "usd_per_pr": {
+            "batch": 0.0085,
+            "list": 0.0165
+          },
+          "viable": true
+        },
+        {
+          "brier": 0.0161,
+          "brier_ci95": [
+            -0.0,
+            0.0
+          ],
+          "brier_minus_frontier": 0.0,
+          "capture": 0.386,
+          "cascade_minus_frontier": -0.008,
+          "ci95": [
+            -0.0212,
+            0.0139
+          ],
+          "ece": 0.0099,
+          "ece_ci95": [
+            -0.0002,
+            0.0014
+          ],
+          "ece_minus_frontier": 0.0004,
+          "escalated_held_out_positives": 1589,
+          "escalated_held_out_rows": 3173,
+          "escalated_share_of_weight": 0.7523,
+          "first_stage_recall_macro": 0.9083,
+          "first_stage_recall_pooled": 0.9196,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 0,
+          "share": 0.75,
+          "usd_per_pr": {
+            "batch": 0.0125,
+            "list": 0.0243
+          },
+          "viable": true
+        }
+      ],
+      "verdict": {
+        "smallest_viable_share": 0.4,
+        "usd_per_pr_at_that_share": {
+          "batch": 0.0069,
+          "list": 0.0134
+        },
+        "viable": true
+      }
+    },
+    "jit_gbm": {
+      "check_full_escalation_capture": 0.394,
+      "first_stage_alone": {
+        "brier": 0.0171,
+        "capture": 0.2018,
+        "ece": 0.0192
+      },
+      "first_stage_usd_per_pr": {
+        "batch": 0.0,
+        "list": 0.0
+      },
+      "label": "arm 2 jit_gbm score",
+      "shares": [
+        {
+          "brier": 0.0165,
+          "brier_ci95": [
+            0.0002,
+            0.0008
+          ],
+          "brier_minus_frontier": 0.0005,
+          "capture": 0.1803,
+          "cascade_minus_frontier": -0.2137,
+          "ci95": [
+            -0.2752,
+            -0.0879
+          ],
+          "ece": 0.0144,
+          "ece_ci95": [
+            0.0009,
+            0.0077
+          ],
+          "ece_minus_frontier": 0.0048,
+          "escalated_held_out_positives": 367,
+          "escalated_held_out_rows": 580,
+          "escalated_share_of_weight": 0.1029,
+          "first_stage_recall_macro": 0.2018,
+          "first_stage_recall_pooled": 0.2124,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 0,
+          "share": 0.1,
+          "usd_per_pr": {
+            "batch": 0.0016,
+            "list": 0.0031
+          },
+          "viable": false
+        },
+        {
+          "brier": 0.0163,
+          "brier_ci95": [
+            0.0,
+            0.0005
+          ],
+          "brier_minus_frontier": 0.0003,
+          "capture": 0.273,
+          "cascade_minus_frontier": -0.121,
+          "ci95": [
+            -0.19,
+            -0.0165
+          ],
+          "ece": 0.012,
+          "ece_ci95": [
+            -0.0005,
+            0.0044
+          ],
+          "ece_minus_frontier": 0.0025,
+          "escalated_held_out_positives": 672,
+          "escalated_held_out_rows": 1093,
+          "escalated_share_of_weight": 0.2028,
+          "first_stage_recall_macro": 0.3836,
+          "first_stage_recall_pooled": 0.3889,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 1,
+          "share": 0.2,
+          "usd_per_pr": {
+            "batch": 0.0032,
+            "list": 0.0062
+          },
+          "viable": false
+        },
+        {
+          "brier": 0.0162,
+          "brier_ci95": [
+            -0.0,
+            0.0004
+          ],
+          "brier_minus_frontier": 0.0002,
+          "capture": 0.2942,
+          "cascade_minus_frontier": -0.0998,
+          "ci95": [
+            -0.1623,
+            -0.0002
+          ],
+          "ece": 0.011,
+          "ece_ci95": [
+            -0.0006,
+            0.0031
+          ],
+          "ece_minus_frontier": 0.0014,
+          "escalated_held_out_positives": 864,
+          "escalated_held_out_rows": 1495,
+          "escalated_share_of_weight": 0.3024,
+          "first_stage_recall_macro": 0.4799,
+          "first_stage_recall_pooled": 0.5,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 1,
+          "share": 0.3,
+          "usd_per_pr": {
+            "batch": 0.0048,
+            "list": 0.0093
+          },
+          "viable": false
+        },
+        {
+          "brier": 0.0161,
+          "brier_ci95": [
+            -0.0001,
+            0.0003
+          ],
+          "brier_minus_frontier": 0.0001,
+          "capture": 0.3452,
+          "cascade_minus_frontier": -0.0488,
+          "ci95": [
+            -0.0918,
+            0.0367
+          ],
+          "ece": 0.0097,
+          "ece_ci95": [
+            -0.0011,
+            0.0024
+          ],
+          "ece_minus_frontier": 0.0002,
+          "escalated_held_out_positives": 1044,
+          "escalated_held_out_rows": 1888,
+          "escalated_share_of_weight": 0.403,
+          "first_stage_recall_macro": 0.6228,
+          "first_stage_recall_pooled": 0.6042,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 1,
+          "share": 0.4,
+          "usd_per_pr": {
+            "batch": 0.0064,
+            "list": 0.0124
+          },
+          "viable": false
+        },
+        {
+          "brier": 0.0161,
+          "brier_ci95": [
+            -0.0001,
+            0.0002
+          ],
+          "brier_minus_frontier": 0.0001,
+          "capture": 0.368,
+          "cascade_minus_frontier": -0.026,
+          "ci95": [
+            -0.0679,
+            0.044
+          ],
+          "ece": 0.0098,
+          "ece_ci95": [
+            -0.0011,
+            0.0021
+          ],
+          "ece_minus_frontier": 0.0002,
+          "escalated_held_out_positives": 1185,
+          "escalated_held_out_rows": 2241,
+          "escalated_share_of_weight": 0.503,
+          "first_stage_recall_macro": 0.711,
+          "first_stage_recall_pooled": 0.6858,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 3,
+          "share": 0.5,
+          "usd_per_pr": {
+            "batch": 0.008,
+            "list": 0.0155
+          },
+          "viable": true
+        },
+        {
+          "brier": 0.0161,
+          "brier_ci95": [
+            -0.0001,
+            0.0001
+          ],
+          "brier_minus_frontier": 0.0,
+          "capture": 0.3812,
+          "cascade_minus_frontier": -0.0128,
+          "ci95": [
+            -0.0351,
+            0.0454
+          ],
+          "ece": 0.0094,
+          "ece_ci95": [
+            -0.0011,
+            0.0012
+          ],
+          "ece_minus_frontier": -0.0002,
+          "escalated_held_out_positives": 1496,
+          "escalated_held_out_rows": 3083,
+          "escalated_share_of_weight": 0.7527,
+          "first_stage_recall_macro": 0.8752,
+          "first_stage_recall_pooled": 0.8657,
+          "frontier_capture": 0.394,
+          "repos": 12,
+          "repos_cascade_higher": 4,
+          "share": 0.75,
+          "usd_per_pr": {
+            "batch": 0.012,
+            "list": 0.0232
+          },
+          "viable": true
+        }
+      ],
+      "verdict": {
+        "smallest_viable_share": 0.5,
+        "usd_per_pr_at_that_share": {
+          "batch": 0.008,
+          "list": 0.0155
+        },
+        "viable": true
+      }
+    }
+  },
+  "frontier_usd_per_pr": {
+    "batch": 0.016,
+    "list": 0.031
+  },
+  "issue": "HOK-3028",
+  "sample": {
+    "held_out_positives": 1728,
+    "held_out_rows": 3844,
+    "population_rows": 86477,
+    "repos": 12
+  }
+}
