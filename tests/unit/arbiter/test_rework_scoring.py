@@ -6,6 +6,7 @@ import json
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from src.arbiter import jev_state, llm_arm, llm_batch, rework_scoring
 from src.arbiter.rework_dataset import FEATURE_MANIFEST_VERSION
@@ -93,3 +94,23 @@ def test_cap_resume_and_cached_rerun(tmp_path, monkeypatch):
     assert rerun["rows"] == complete["rows"]
     assert rerun["header"]["spend"]["actual_usd"] == 0
     assert requests == [1, 2]
+
+
+def test_a_provider_failure_names_its_cause_without_a_traceback(monkeypatch, tmp_path):
+    anthropic = pytest.importorskip("anthropic")
+
+    class OutOfCredit(anthropic.APIError):
+        def __init__(self):
+            Exception.__init__(self, "low balance")
+            self.status_code = 400
+            self.body = {"error": {"message": "credit balance is too low"}}
+
+    def run(*args, **kwargs):
+        raise OutOfCredit()
+
+    monkeypatch.setattr(rework_scoring.llm_batch, "run", run)
+    with pytest.raises(ValueError) as caught:
+        rework_scoring._request_batches(None, tmp_path, tmp_path, 1.0)
+    assert "OutOfCredit 400: credit balance is too low" in str(caught.value)
+    assert "same cache" in str(caught.value)
+    assert caught.value.__cause__ is None and caught.value.__suppress_context__

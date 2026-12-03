@@ -117,9 +117,19 @@ def _request_batches(
             match_merge_sha=True,
             client_factory=lambda: llm_arm.LlmClient(max_retries=0),
         )
-    except (anthropic.APIError, TypeError):
+    except (anthropic.APIError, TypeError) as error:
+        # The provider's own words say whether this is a bad key, an empty balance or a
+        # rate limit. They never hold PR text. The traceback is dropped: it can.
+        status = getattr(error, "status_code", None)
+        body = getattr(error, "body", None)
+        provider = body.get("error", {}) if isinstance(body, dict) else {}
+        said = provider.get("message") if isinstance(provider, dict) else None
+        detail = (
+            type(error).__name__ + (f" {status}" if status else "") + (f": {said}" if said else "")
+        )
         raise ValueError(
-            "Batch provider request failed. Check credentials and retry with the same cache."
+            f"Batch provider request failed ({detail}). Readings already paid for are kept: "
+            "fix the cause and retry with the same cache."
         ) from None
 
 

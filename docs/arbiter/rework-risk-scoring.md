@@ -51,6 +51,23 @@ local. For successful scores, rank 1 is the highest probability and ties are
 ordered by ascending PR number. The flag compares the score to the fitted
 threshold independently of its rank.
 
+## Environment for paid scoring
+
+The scorer needs the model's fitting environment and the provider client:
+
+```sh
+pip install -r requirements.txt -r requirements-arbiter.txt
+```
+
+- The fitted model loads only with the scikit-learn version it was fitted
+  with (1.4.0). Another version fails while unpickling.
+- A virtualenv built from `requirements.txt` alone can fit and can rescore
+  from a cache at a $0 cap, but has no `anthropic` package and cannot buy
+  readings.
+- When a provider request fails, the error names the provider's status and
+  message (an invalid key, an empty balance). Readings already paid for stay
+  in the cache.
+
 ## Provenance a report needs
 
 Scores are `rework_risk_scores/1.1.0`. The header names the exact model file
