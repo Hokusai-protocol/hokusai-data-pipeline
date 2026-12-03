@@ -71,7 +71,7 @@ def predictions(args: argparse.Namespace, readers: list[cr.ReaderModel]) -> pd.D
         corpus,
         Path(args.slice).expanduser(),
         frontier_private / "dev-rows.parquet",
-        deepseek=cr.DEEPSEEK in readers,
+        deepseek=any(r in (cr.DEEPSEEK, cr.DEEPSEEK_SAIL) for r in readers),
     ).reset_index(drop=True)
     manifest = print_manifest()["entries"]
     columns = tuple(c for c in rows.columns if c.startswith("feature.") and ".content." not in c)

@@ -118,7 +118,8 @@ A 100-row pilot, 1.25 USD:
 - 0.0125 USD a PR. About 90% of that is reasoning output: 1,274 output tokens a
   row, 1,148 of them reasoning.
 - Median latency 44 s, 90th percentile 90 s.
-- All 12,362 rows would cost about 155 USD. With Haiku that passes the 100 USD
+- All 12,362 rows would cost at least 155 USD (the pilot was nearly all
+  negatives, which cost less; see the DeepSeek section). With Haiku that passes the 100 USD
   cap, so the full run was not started and there is no quality number.
 
 At 0.0125 USD a PR, Kimi through this route would save 20% against the frontier
@@ -132,9 +133,16 @@ parsed, with zero unparseable or cut-off responses. Median latency was
 per request, including 4,265 reasoning tokens. Every response reported
 Particle AI as the provider.
 
-The harness projected **$52.04** for all 12,362 rows. The projection
-exceeded both the $15 threshold for automatic continuation and the $20 model
-cap. The experiment stopped after the pilot. DeepSeek has no capture,
+**The pilot was not a random part of the sample.** It took rows in the hash
+order that also selects the negatives, so negatives came first: 97 of the 100
+were PRs that held up, against 52% of the full sample. Three positives are too
+few to measure ranking. The $0.00421 is close to the price of an ordinary PR,
+but it understates the sample, where positives cost more.
+
+The harness projected **$52.04** for all 12,362 rows. Corrected for the mix
+(positives cost 1.39 times a negative for GLM), it is about **$61**. Either
+figure exceeds both the $15 threshold for automatic continuation and the $20
+model cap. The experiment on this endpoint stopped after the pilot. DeepSeek has no capture,
 calibration, below-frontier repo count, or adoption verdict. The frontier
 comparators for a complete run are 39.4% stacked and 37.4% stated-probability
 macro top-decile capture.

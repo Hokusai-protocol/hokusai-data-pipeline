@@ -32,7 +32,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +68,8 @@ class ReaderModel:
     key_variable: str
     openrouter_endpoint: str | None = None
     spend_cap_usd: float | None = None
+    # Refuse any endpoint that retains prompts or collects them for training.
+    zdr: bool = False
 
     def list_usd(self, usage: Mapping[str, Any]) -> float:
         """Return the listed price of one response's tokens."""
@@ -144,9 +146,20 @@ DEEPSEEK = ReaderModel(
     key_variable="OPENROUTER_API_KEY",
     openrouter_endpoint="particle-ai/us",
     spend_cap_usd=20.0,
+    zdr=True,
+)
+# The same model on a cheaper US endpoint, which serves a 4-bit version. It has its own cache, so
+# the two endpoints' answers are never mixed. The caps keep both DeepSeek readers under 20 USD.
+DEEPSEEK_SAIL = replace(
+    DEEPSEEK,
+    name="deepseek-sail",
+    provider="OpenRouter, pinned to Sail Research (sail-research/fp4/us), 4-bit",
+    usd_per_mtok={"input_tokens": 0.02, "output_tokens": 0.20},
+    openrouter_endpoint="sail-research/fp4/us",
+    spend_cap_usd=19.5,
 )
 READERS: Mapping[str, ReaderModel] = {
-    reader.name: reader for reader in (HAIKU, KIMI, GLM, DEEPSEEK)
+    reader.name: reader for reader in (HAIKU, KIMI, GLM, DEEPSEEK, DEEPSEEK_SAIL)
 }
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -246,7 +259,7 @@ def openrouter_body(reader: ReaderModel, state: Mapping[str, Any]) -> dict[str, 
         "allow_fallbacks": False,
         "require_parameters": True,
     }
-    if reader == DEEPSEEK:
+    if reader.zdr:
         provider.update(zdr=True, data_collection="deny")
     return {
         "model": reader.model,

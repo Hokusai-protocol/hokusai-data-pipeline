@@ -120,11 +120,12 @@ def main(argv: list[str] | None = None) -> int:
     frontier = Path(args.frontier_private).expanduser()
     rows = cached_development_rows(
         corpus, Path(args.slice).expanduser(), frontier / "dev-rows.parquet",
-        deepseek=reader == cr.DEEPSEEK,
+        deepseek=reader in (cr.DEEPSEEK, cr.DEEPSEEK_SAIL),
     )  # fmt: skip
     sample = rows.iloc[v2.training_sample(rows)]
-    # Hash order: a pilot, or a run the cap cuts short, has asked about a random part.
-    sample = sample.iloc[np.argsort(v2.sample_order(sample["repo"], sample["pr_number"]))]
+    # A seeded shuffle, so a pilot, or a run the cap cuts short, has asked about a random part.
+    # ``v2.sample_order`` would not do: it also picks the negatives, so they would all come first.
+    sample = sample.iloc[np.random.default_rng(0).permutation(len(sample))]
     todo = sample.head(args.limit) if args.limit is not None else sample
     budget = cr.Budget.from_caches(args.cap_usd, private, reader=reader)
     print(

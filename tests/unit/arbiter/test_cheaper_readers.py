@@ -71,6 +71,16 @@ def test_deepseek_pins_particle_without_changing_the_arm_request() -> None:
     }
 
 
+def test_deepseek_on_sail_changes_only_the_endpoint_and_has_its_own_cache(tmp_path: Path) -> None:
+    particle = cr.openrouter_body(cr.DEEPSEEK, STATE)
+    sail = cr.openrouter_body(cr.DEEPSEEK_SAIL, STATE)
+    assert sail["provider"].pop("only") == ["sail-research/fp4/us"]
+    assert particle["provider"].pop("only") == ["particle-ai/us"]
+    assert sail == particle
+    assert sail["provider"]["zdr"] is True
+    assert cr.cache_path(cr.DEEPSEEK_SAIL, tmp_path) != cr.cache_path(cr.DEEPSEEK, tmp_path)
+
+
 def test_deepseek_retry_and_billing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
     client = cr.OpenRouterClient(cr.DEEPSEEK)
