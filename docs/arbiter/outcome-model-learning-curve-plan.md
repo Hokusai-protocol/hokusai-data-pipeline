@@ -201,4 +201,7 @@ invoice can be checked with `tinker billing usage`.
 
 ## Change log
 
-None.
+- **2026-12-03, before any training.** The owner decided that no outcome of this
+  experiment decides whether to stop work on a trained Rework Risk model. That
+  depends on all the evidence. RISING, FLAT and UNCLEAR describe this one model and
+  this data only. The result leads with the gain and its interval.
