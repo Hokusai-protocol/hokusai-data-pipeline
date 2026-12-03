@@ -17,10 +17,10 @@ interval (cheaper minus frontier) is above −8 points.
 | `claude-haiku-5-5` | 25.5% | 39.4% | −13.9 pp (−20.3 to −3.5) | **Not adoptable** |
 | GLM 5.3 Flash | 30.0% | 39.4% | −9.4 pp (−16.2 to −0.5) | **Not adoptable** |
 | Kimi K3.1 Pro | not evaluated | | | **No verdict**: stopped at the spend cap after a 100-row pilot |
-| DeepSeek V4.1 Flash 1017 | not evaluated | | | **No verdict**. Full-run projection exceeded the $20 cap. |
+| DeepSeek V4.1 Flash 1017 (Sail, 4-bit) | 28.7% | 39.4% | −10.7 pp (−17.2 to −2.1) | **Not adoptable** |
 
-Haiku and GLM each fail both parts of the rule. Each is lower than the frontier
-reader in 11 of 12 repos.
+Haiku, GLM and DeepSeek each fail both parts of the rule. Each is lower than
+the frontier reader in 11 of 12 repos.
 
 ## Haiku 5.5
 
@@ -127,6 +127,32 @@ reader through batches (0.016) and 60% against its list price (0.031).
 
 ## DeepSeek V4.1 Flash 1017
 
+**Not adoptable, and no better than GLM.** All 12,362 rows ran on Sail
+Research's US endpoint (`sail-research/fp4/us`, a 4-bit version, zero data
+retention), chosen after the Particle AI pilot below projected over the cap.
+
+| Macro top-decile capture, 3,844 held-out rows | DeepSeek | Frontier | DeepSeek minus frontier |
+| --- | --- | --- | --- |
+| Stacked | 28.7% | 39.4% | −10.7 pp (−17.2 to −2.1) |
+| Stated probability | 27.3% | 37.4% | −10.1 pp (−17.6 to −3.0) |
+
+- **Against GLM:** 28.7% against 30.0% stacked, −1.3 pp (−7.6 to +5.3). Level.
+- **Cut-off answers.** 962 of 12,362 rows (7.8%) have no usable answer, 956 of
+  them stopped at the 16,000-token limit. Among held-out rows that is 11.7% of
+  positives and 3.2% of negatives. They got the fixed fallback.
+- **The cut-offs do not explain the result.** On the 3,574 held-out rows
+  DeepSeek did answer, it has 29.9%, GLM 32.3% and the frontier reader 39.9%.
+  This check was added after the result was seen; it does not decide.
+- **Calibration, stacked:** Brier 0.0163 and ECE 0.0116, against 0.0160 and
+  0.0096. Mean stated probability 6.5% against a true rate of 1.8%.
+- **Cost:** 14.94 USD. 0.0009 USD for a PR that held up and 0.0015 for a
+  positive, so about twice GLM's price.
+- **Latency:** median 43 s, 90th percentile 138 s, with up to 96 requests at once.
+- **Memory.** The model may have seen these outcomes, and still scored low. No
+  held-out row is after its cutoff bound, so there is no after-cutoff figure.
+
+### Particle AI pilot
+
 The 100-row pilot cost **$0.4207**, or **$0.00421 per PR**. All 100 answers
 parsed, with zero unparseable or cut-off responses. Median latency was
 16.61 s and the 90th percentile was 46.34 s. Output averaged 4,429 tokens
@@ -142,10 +168,8 @@ but it understates the sample, where positives cost more.
 The harness projected **$52.04** for all 12,362 rows. Corrected for the mix
 (positives cost 1.39 times a negative for GLM), it is about **$61**. Either
 figure exceeds both the $15 threshold for automatic continuation and the $20
-model cap. The experiment on this endpoint stopped after the pilot. DeepSeek has no capture,
-calibration, below-frontier repo count, or adoption verdict. The frontier
-comparators for a complete run are 39.4% stacked and 37.4% stated-probability
-macro top-decile capture.
+model cap. The experiment on this endpoint stopped after the pilot, so there is
+no quality number for it.
 
 DeepSeek released the MIT-licensed 763B-parameter checkpoint on October 17,
 2026. The model card links the original V4.1 Flash technical report. Its
@@ -166,7 +190,7 @@ be trusted without a second test on PRs merged after October 17, with full
 inputs, the same sampling and weighting rules, frozen scoring settings, and
 paired frontier scores.
 
-**Route.** Particle AI US standard (`particle-ai/us`) advertises structured
+**Pilot route.** Particle AI US standard (`particle-ai/us`) advertises structured
 outputs, `response_format`, `max_tokens`, and reasoning controls. Its standard
 synchronous policy provides zero data retention and requires opt-in before
 using content for training. No endpoint in the snapshot advertises FP16,
@@ -401,8 +425,9 @@ Numbers are in `hok-3028-cascade.json`, written by
 - **Unanswered rows** (rule fixed before the run; no held-out row needed it): the
   stacked score falls back to the frozen recipe's feature-only logistic, and
   the row is ranked last by stated probability.
-- **Spend.** 13.38 USD in total, under the shared 100 USD cap. The DeepSeek
-  reader has its own 20 USD cap within that total (`cheaper_readers.Budget`).
+- **Spend.** 28.32 USD in total, under the shared 100 USD cap. The DeepSeek
+  readers are capped at 20 USD together within that total
+  (`cheaper_readers.Budget`); they spent 15.36 USD.
 
 Target cr-0.2.0, reverted or repaired within 30 days. Numbers are in
 `hok-3028-cheaper-readers.json`, written by
@@ -416,7 +441,8 @@ python scripts/arbiter/run_cheaper_readers.py --reader haiku --sync-first 200 --
 python scripts/arbiter/run_cheaper_readers.py --reader kimi --limit 100
 python scripts/arbiter/run_cheaper_readers.py --reader glm
 python scripts/arbiter/run_cheaper_readers.py --reader deepseek --limit 100 --stop-if-projected-over 15
-python scripts/arbiter/eval_cheaper_readers.py --readers haiku glm --pilots kimi deepseek \
+python scripts/arbiter/run_cheaper_readers.py --reader deepseek-sail --workers 96
+python scripts/arbiter/eval_cheaper_readers.py --readers haiku glm deepseek-sail --pilots kimi deepseek \
   --public-out docs/arbiter/hok-3028-cheaper-readers.json
 ```
 
@@ -428,7 +454,7 @@ caches name repos and must stay outside git and cloud-synced folders.
 - The redacted merge-time state of 12,362 public-repo development PRs was sent
   to the Anthropic API, and to OpenRouter and Wafer: all 12,362 for GLM and
   100 for Kimi. OpenRouter and Particle AI received the 100 DeepSeek pilot
-  rows. These are rows already sent to Anthropic for 0.2.0.
+  rows, and OpenRouter and Sail Research all 12,362. These are rows already sent to Anthropic for 0.2.0.
 - Data terms as read on 2026-11-30 and 2026-12-01: Anthropic does not train on API inputs by
   default. OpenRouter's privacy pages state no default retention period for
   synchronous requests. Wafer's terms state neither a retention period nor a
