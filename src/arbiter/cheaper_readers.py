@@ -66,6 +66,8 @@ class ReaderModel:
     usd_per_mtok: Mapping[str, float]
     batch_price_factor: float | None
     key_variable: str
+    openrouter_endpoint: str | None = None
+    spend_cap_usd: float | None = None
 
     def list_usd(self, usage: Mapping[str, Any]) -> float:
         """Return the listed price of one response's tokens."""
@@ -110,6 +112,7 @@ KIMI = ReaderModel(
     usd_per_mtok={"input_tokens": 0.253, "output_tokens": 8.80},
     batch_price_factor=None,
     key_variable="OPENROUTER_API_KEY",
+    openrouter_endpoint="wafer/us",
 )
 # GLM 5.3 Flash, open weights (MIT), released 2026-08-26, through the same pinned endpoint,
 # which serves a 4-bit (nvfp4) version. Z.ai states no knowledge cutoff; the owner accepted the
@@ -126,12 +129,28 @@ GLM = ReaderModel(
     usd_per_mtok={"input_tokens": 0.042, "output_tokens": 0.184},
     batch_price_factor=None,
     key_variable="OPENROUTER_API_KEY",
+    openrouter_endpoint="wafer/us",
 )
-READERS: Mapping[str, ReaderModel] = {HAIKU.name: HAIKU, KIMI.name: KIMI, GLM.name: GLM}
+DEEPSEEK = ReaderModel(
+    name="deepseek",
+    model="deepseek/deepseek-v4.1-flash-1017",
+    provider="OpenRouter, pinned to Particle AI (particle-ai/us)",
+    knowledge_cutoff="2026-10-17",
+    cutoff_source="DeepSeek has not published an overall cutoff; using the snapshot release "
+    "date as a conservative upper bound",
+    # Standard synchronous endpoint on 2026-12-03. The spend reserve prices all input uncached.
+    usd_per_mtok={"input_tokens": 0.05, "output_tokens": 0.90},
+    batch_price_factor=None,
+    key_variable="OPENROUTER_API_KEY",
+    openrouter_endpoint="particle-ai/us",
+    spend_cap_usd=20.0,
+)
+READERS: Mapping[str, ReaderModel] = {
+    reader.name: reader for reader in (HAIKU, KIMI, GLM, DEEPSEEK)
+}
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-OPENROUTER_PROVIDER = {"only": ["wafer/us"], "allow_fallbacks": False, "require_parameters": True}
-# Kimi and GLM offer low, high and max; arm 3's ``medium`` does not exist. The owner chose high.
+# These readers offer low, high and max. DeepSeek maps medium to high.
 OPENROUTER_EFFORT = "high"
 
 
@@ -170,10 +189,15 @@ class Budget:
         self._lock = threading.Lock()
 
     @classmethod
-    def from_caches(cls, cap_usd: float, private: Path) -> Budget:
-        """Count what every reader's cache already cost against the cap."""
-        spent = sum(spent_usd(r, cache_path(r, private)) for r in READERS.values())
-        return cls(cap_usd, spent)
+    def from_caches(
+        cls, cap_usd: float, private: Path, *, reader: ReaderModel | None = None
+    ) -> Budget:
+        """Count cached spend against both the shared cap and the selected reader's cap."""
+        spent = {r.name: spent_usd(r, cache_path(r, private)) for r in READERS.values()}
+        if reader is not None and reader.spend_cap_usd is not None:
+            other_spend = sum(usd for name, usd in spent.items() if name != reader.name)
+            cap_usd = min(cap_usd, other_spend + reader.spend_cap_usd)
+        return cls(cap_usd, sum(spent.values()))
 
     def reserve(self, usd: float) -> bool:
         """Set ``usd`` aside for one request. False when it would pass the cap."""
@@ -217,6 +241,13 @@ def anthropic_params(reader: ReaderModel, state: Mapping[str, Any]) -> dict[str,
 
 def openrouter_body(reader: ReaderModel, state: Mapping[str, Any]) -> dict[str, Any]:
     """Return arm 3's request for ``state`` as an OpenAI-style chat completion."""
+    provider: dict[str, Any] = {
+        "only": [reader.openrouter_endpoint],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
+    if reader == DEEPSEEK:
+        provider.update(zdr=True, data_collection="deny")
     return {
         "model": reader.model,
         "max_tokens": la.MAX_TOKENS,
@@ -229,7 +260,7 @@ def openrouter_body(reader: ReaderModel, state: Mapping[str, Any]) -> dict[str, 
             "json_schema": {"name": "answer", "strict": True, "schema": la.output_schema()},
         },
         "reasoning": {"effort": OPENROUTER_EFFORT},
-        "provider": OPENROUTER_PROVIDER,
+        "provider": provider,
         "usage": {"include": True},
     }
 

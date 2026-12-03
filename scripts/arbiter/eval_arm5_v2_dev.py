@@ -168,7 +168,12 @@ def _ci(values: list[float]) -> list[float] | None:
 
 
 def summarize(
-    frame: pd.DataFrame, names: list[str], calibrated: list[str], resamples: int
+    frame: pd.DataFrame,
+    names: list[str],
+    calibrated: list[str],
+    resamples: int,
+    *,
+    include_lower_count: bool = False,
 ) -> dict[str, Any]:
     """Metrics per arm and arm 5 v2 minus each arm, on the rows every listed arm scored."""
     frame = frame.dropna(subset=[f"score.{n}" for n in names])
@@ -250,6 +255,8 @@ def summarize(
             "repos": len(diffs),
             "per_repo_difference": _dist(diffs),
         }
+        if include_lower_count:
+            entry["repos_arm5_lower"] = int(sum(d < 0 for d in diffs))
         if n in calibrated:
             for metric in ("brier", "ece"):
                 entry[f"{metric}_difference"] = (

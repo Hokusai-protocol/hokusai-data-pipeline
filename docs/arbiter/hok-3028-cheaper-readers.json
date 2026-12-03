@@ -24,6 +24,35 @@
   },
   "issue": "HOK-3028",
   "pilots": {
+    "deepseek": {
+      "knowledge_cutoff": "2026-10-17",
+      "knowledge_cutoff_source": "DeepSeek has not published an overall cutoff; using the snapshot release date as a conservative upper bound",
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "provider": "OpenRouter, pinned to Particle AI (particle-ai/us)",
+      "requests": {
+        "answered": 100,
+        "errors": {},
+        "mean_tokens_per_request": {
+          "cached_input_tokens": 922,
+          "input_tokens": 5291,
+          "output_tokens": 4429,
+          "reasoning_tokens": 4265
+        },
+        "median_latency_s": 16.61,
+        "models": [
+          "deepseek/deepseek-v4.1-flash-1017"
+        ],
+        "p90_latency_s": 46.34,
+        "records": 100,
+        "served_by": [
+          "Particle AI"
+        ],
+        "synchronous_requests": 100,
+        "usd": 0.4207,
+        "usd_per_request": 0.00421
+      },
+      "verdict": null
+    },
     "kimi": {
       "knowledge_cutoff": "2025-12-31",
       "knowledge_cutoff_source": "not stated by Moonshot; unverified third-party listing '2025-12', accepted by the owner 2026-11-30",
@@ -298,7 +327,7 @@
     "sample_rows": 12362,
     "stacker_training_rows": 8016
   },
-  "spent_usd_all_readers": 12.9621,
+  "spent_usd_all_readers": 13.3828,
   "unanswered_rows": {
     "raw_stated_probability": "ranked last",
     "stacked": "the frozen recipe's feature-only fallback"
