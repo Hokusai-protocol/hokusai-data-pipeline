@@ -231,3 +231,6 @@ rules, so both labels are reported.
   seed 0) trained all 40 of its steps and scored 1,664 of its 2,728 rows before the stop.
   Its files were moved aside and are not used. Only record counts, timings and token
   counts were read while writing this revision, no score.
+- **2026-12-03, after the smoke run and before any result was read.** Scoring requests now
+  overlap, because one at a time was about 6 times slower. Four runs train at once. What is
+  trained and scored is unchanged. The hours in the table above came before both changes.

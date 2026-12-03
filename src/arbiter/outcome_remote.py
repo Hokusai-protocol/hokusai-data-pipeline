@@ -50,6 +50,7 @@ MAX_PASSES = 1  # no example is trained on more often than this
 CHECKS = 4  # validation checks, evenly spaced over a run's most steps
 PATIENCE = 2  # checks in a row without a better loss before training stops
 ANSWER_TOKENS = 600  # room for the untrained model's 15 answers
+SCORE_ROWS = 8 * BATCH  # scored at once, as overlapping requests of BATCH rows
 IN_FLIGHT = 2  # steps submitted ahead, so that none misses a server clock cycle
 STATE_TTL = 7 * 24 * 3600
 MAX_WAIT = 1800.0
@@ -258,8 +259,13 @@ class TinkerSession:
                     loss_fn_inputs={"target_tokens": targets, "weights": weights},
                 )
             )
-        output = self._client.forward(data, loss_fn="cross_entropy").result()
-        found = [np.asarray(o["logprobs"].to_numpy())[-1] for o in output.loss_fn_outputs]
+        # All are submitted before any is awaited: one at a time is about 6 times slower.
+        asked = [
+            self._client.forward(data[i : i + BATCH], loss_fn="cross_entropy")
+            for i in range(0, len(data), BATCH)
+        ]
+        outputs = [o for future in asked for o in future.result().loss_fn_outputs]
+        found = [np.asarray(o["logprobs"].to_numpy())[-1] for o in outputs]
         return [float(yes - no) for yes, no in found]
 
     def save(self, name: str) -> str:
@@ -329,12 +335,18 @@ class TinkerBackend:
         import tinker
 
         def answer_tokens(prompt: Prompt) -> Any:
-            ids = np.full((len(prompt.tokens) - 1, 2), -1, dtype=np.int64)
-            ids[-1] = (prompt.yes, prompt.no)  # row i scores prompt position i + 1
-            return tinker.TensorData.from_numpy(ids)
+            # Row i scores prompt position i + 1. Only the last row is stored.
+            rows = len(prompt.tokens) - 1
+            return tinker.TensorData(
+                data=[prompt.yes, prompt.no],
+                dtype="int64",
+                shape=[rows, 2],
+                sparse_crow_indices=[0] * rows + [2],
+                sparse_col_indices=[0, 1],
+            )
 
         found = self._sample(prompts, 1, target_prompt_logprobs=answer_tokens)
-        pairs = [np.asarray(r.target_prompt_logprobs.to_numpy())[-1] for r in found]
+        pairs = [r.target_prompt_logprobs.data[-2:] for r in found]  # sparse or dense
         return [float(yes - no) for yes, no in pairs]
 
     def base_answers(self, prompts: Sequence[Prompt]) -> list[list[int]]:
@@ -445,8 +457,8 @@ class Runner:
         out = self.out / f"scores-{run['name']}.jsonl"
         done = {r["id"] for r in read_jsonl(out)}
         todo = [i for i in self.bundle.part(run, "score") if str(self.bundle.ids[i]) not in done]
-        for start in range(0, len(todo), BATCH):
-            rows = todo[start : start + BATCH]
+        for start in range(0, len(todo), SCORE_ROWS):
+            rows = todo[start : start + SCORE_ROWS]
             prompts = [self.bundle.prompt(i, run["prompt_set"]) for i in rows]
             answers = self._ask(call, prompts, train=train)
             ids = [str(self.bundle.ids[i]) for i in rows]
@@ -488,8 +500,8 @@ class Runner:
             if step not in checks:
                 continue
             logits: list[float] = []
-            for start in range(0, len(held), BATCH):
-                prompts = [self.bundle.prompt(i) for i in held[start : start + BATCH]]
+            for start in range(0, len(held), SCORE_ROWS):
+                prompts = [self.bundle.prompt(i) for i in held[start : start + SCORE_ROWS]]
                 logits += self._ask(session.logits, prompts, train=True)
             loss = validation_loss(logits, labels[held], weights[held])
             record = {"step": step, "validation": loss, "state": session.save(f"step-{step}")}
@@ -583,7 +595,7 @@ def smoke(runner: Runner, steps: int = 8) -> dict[str, Any]:
     yes, no = bundle.manifest["yes"], bundle.manifest["no"]
     made_up = [
         Prompt(np.concatenate([rng.integers(1000, 150_000, 4000), question]), yes, no)
-        for _ in range(BATCH)
+        for _ in range(SCORE_ROWS)
     ]
     size = sum(len(p.tokens) for p in made_up)
 

@@ -368,7 +368,7 @@ def test_smoke_scores_no_pull_request(args):
             return [0.0] * len(prompts)
 
     result = remote.smoke(runner(args, Service()), steps=2)
-    assert len(result["loss_by_step"]) == 2 and len(seen) == remote.BATCH
+    assert len(result["loss_by_step"]) == 2 and len(seen) == remote.SCORE_ROWS
     assert all(len(p.tokens) == 4003 for p in seen)  # made-up text and the question
     assert set(result["most_hours_by_stage"]) == {"base", "repos", "own", "rows"}
 
@@ -412,7 +412,9 @@ def test_tinker_requests_match_the_sdk():
 
         def sample(self, prompt, num_samples, sampling_params, target_prompt_logprobs=None):
             if target_prompt_logprobs is not None:
-                assert target_prompt_logprobs.to_numpy()[-1].tolist() == [7, 8]
+                assert target_prompt_logprobs.data == [7, 8]  # the last row's only
+                assert target_prompt_logprobs.shape == [prompt.length - 1, 2]
+                assert target_prompt_logprobs.sparse_crow_indices == [0, 0, 2]
             sequence = type("Sequence", (), {"tokens": [4, 5]})
             fields = {"target_prompt_logprobs": pair(prompt.length), "sequences": [sequence]}
             return Future(type("Response", (), fields))
