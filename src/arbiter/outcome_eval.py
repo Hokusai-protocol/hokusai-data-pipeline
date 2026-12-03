@@ -151,9 +151,21 @@ FRONTIER = "frontier_reader"
 STACKED_V2 = "rework_risk_0_2_0"
 
 
-def own(percent: int, seed: int) -> str:
-    """Name the trained model's score at one data size and seed."""
+def trained(percent: int, seed: int, stage: str = "repos") -> str:
+    """Name the trained model's score on a share of the training repos, or of their rows."""
+    if stage == "rows" and percent < 100:  # 100% is the same model on both curves
+        return f"rows.{percent}.{seed}"
     return f"outcome.{percent}.{seed}"
+
+
+def mean_over_seeds(percent: int, stage: str = "repos", sign: float = 1.0) -> dict[str, float]:
+    """Return weights for the mean capture over a data size's seeds."""
+    return {trained(percent, s, stage): sign / len(om.SEEDS) for s in om.SEEDS}
+
+
+def minus(a: Mapping[str, float], b: Mapping[str, float]) -> dict[str, float]:
+    """Return the weights of one weighted sum less another."""
+    return {n: a.get(n, 0.0) - b.get(n, 0.0) for n in {**a, **b}}
 
 
 def stacked(percent: int, seed: int) -> str:
@@ -224,22 +236,26 @@ def repo_folds(sample: pd.DataFrame) -> dict[str, int]:
 
 # --------------------------------------------------------------------------- the report
 
+BASE = "base"
+# Too few repos with their own history, and that comparison is only descriptive.
+OWN_HISTORY_REPOS = 8
 
-def mean_of(names: Sequence[str], sign: float = 1.0) -> dict[str, float]:
-    """Return weights that average the named scores' captures."""
-    return {n: sign / len(names) for n in names}
+
+def repo_scores(scores: pd.DataFrame, names: Sequence[str]) -> list[RepoScores]:
+    """Return one :class:`RepoScores` per repo, in no meaningful order."""
+    groups = scores.groupby("repo")
+    return [RepoScores(g["label"], g["weight"], {n: g[n] for n in names}) for _, g in groups]
 
 
 def report(scores: pd.DataFrame, others: Sequence[str], resamples: int = RESAMPLES) -> dict:
     """Return the plan's tables and outcome: pooled numbers only, never a repo.
 
-    ``scores`` has ``repo``, ``label``, ``weight`` and one column per score.
+    ``scores`` has ``repo``, ``label``, ``weight`` and one column per score. ``BASE`` is the
+    untrained model's. The secondary curve is left out when its scores are missing.
     """
-    names = [c for c in scores if c.startswith(("outcome.", "stack."))] + list(others)
-    repos = [
-        RepoScores(g["label"], g["weight"], {n: g[n] for n in names})
-        for _, g in scores.groupby("repo")
-    ]
+    ours = ("outcome.", "stack.", "rows.")
+    names = [c for c in scores if c.startswith(ours)] + [BASE, *others]
+    repos = repo_scores(scores, names)
     c = captures(repos, names, resamples=resamples)
     only_repos = captures(repos, names, resamples=resamples, within=False)
 
@@ -250,45 +266,59 @@ def report(scores: pd.DataFrame, others: Sequence[str], resamples: int = RESAMPL
             "ci95_repos_only": only_repos.interval(weights),
         }
 
-    sizes = {p: [own(p, s) for s in om.SEEDS] for p in om.PERCENTS}
-    stacks = {p: [stacked(p, s) for s in om.SEEDS] for p in om.PERCENTS}
-    small, half, full = (mean_of(sizes[p]) for p in om.PERCENTS)
-    gain_weights = {**full, **{n: -v for n, v in small.items()}}
-    gain = entry(gain_weights)
+    def curve(stage: str) -> dict[str, Any]:
+        rise = minus(mean_over_seeds(100, stage), mean_over_seeds(25, stage))
+        sizes = {
+            str(p): {
+                **entry(mean_over_seeds(p, stage)),
+                "by_seed": [c.point({trained(p, s, stage): 1.0}) for s in om.SEEDS],
+            }
+            for p in om.PERCENTS
+        }
+        # 25% to 100% is two doublings.
+        per_doubling = entry({n: v / 2 for n, v in rise.items()})
+        return {"sizes": sizes, "gain_100_minus_25": entry(rise), "per_doubling": per_doubling}
+
+    def stack_minus(other: str) -> dict[str, Any]:
+        seeds = len(om.SEEDS)
+        stacks = {p: {stacked(p, s): 1.0 / seeds for s in om.SEEDS} for p in om.PERCENTS}
+        return {str(p): entry(minus(w, {other: 1.0})) for p, w in stacks.items()}
+
+    full = mean_over_seeds(100)
+    main = curve("repos")
+    gain = main["gain_100_minus_25"]
+    trained_minus_base = {
+        str(p): entry(minus(mean_over_seeds(p), {BASE: 1.0})) for p in om.PERCENTS
+    }
     facts = {
         "gain": gain["points"],
         "interval": gain["ci95"],
         "full": c.point(full),
-        "half": c.point(half),
+        "half": c.point(mean_over_seeds(50)),
         "classical": c.point({CLASSICAL: 1.0}),
     }
     result = {
+        "gain_100_minus_25": gain,
+        "gain_by_seed": [c.point({trained(100, s): 1.0, trained(25, s): -1.0}) for s in om.SEEDS],
+        "outcome": outcome(**facts),
+        "outcome_under_the_issue_rule": outcome(**facts, issue_rule=True),
+        "attributed_to_outcome_training": trained_minus_base["100"]["ci95"][0] > 0,
         "rows": int(len(scores)),
         "positives": int(scores["label"].sum()),
         "repos": len(repos),
-        "curve": {
-            str(p): {
-                **entry(mean_of(sizes[p])),
-                "by_seed": [c.point({n: 1.0}) for n in sizes[p]],
-            }
-            for p in om.PERCENTS
-        },
-        "gain_100_minus_25": gain,
-        "gain_by_seed": [c.point({own(100, s): 1.0, own(25, s): -1.0}) for s in om.SEEDS],
+        "curve_by_repos": main,
         "existing_models": {n: entry({n: 1.0}) for n in others},
-        "stack_minus_frontier_reader": {
-            str(p): entry({**mean_of(stacks[p]), FRONTIER: -1.0}) for p in om.PERCENTS
-        },
-        "stack_minus_rework_risk_0_2_0": {
-            str(p): entry({**mean_of(stacks[p]), STACKED_V2: -1.0}) for p in om.PERCENTS
-        },
-        "outcome": outcome(**facts),
-        "outcome_under_the_issue_rule": outcome(**facts, issue_rule=True),
+        "base_model": entry({BASE: 1.0}),
+        "trained_minus_base_model": trained_minus_base,
+        "stack_minus_frontier_reader": stack_minus(FRONTIER),
+        "stack_minus_rework_risk_0_2_0": stack_minus(STACKED_V2),
     }
-    if result["outcome"] == "RISING":
+    if any(n.startswith("rows.") for n in names):
+        result["curve_by_rows"] = curve("rows")
+    if "RISING" in (result["outcome"], result["outcome_under_the_issue_rule"]):
         # Two doublings separate 25% from 100%. Draws without a gain never reach the reader.
-        gap = {FRONTIER: 1.0, **{n: -v for n, v in full.items()}}
-        per_doubling = sum(v * c.draws[n] for n, v in gain_weights.items()) / 2
+        rise, gap = minus(full, mean_over_seeds(25)), minus({FRONTIER: 1.0}, full)
+        per_doubling = sum(v * c.draws[n] for n, v in rise.items()) / 2
         need = sum(v * c.draws[n] for n, v in gap.items())
         doublings = np.where(per_doubling > 0, np.maximum(need, 0) / per_doubling, np.inf)
         result["doublings_to_frontier_reader"] = {
@@ -296,3 +326,25 @@ def report(scores: pd.DataFrame, others: Sequence[str], resamples: int = RESAMPL
             "ci95": [float(v) for v in np.percentile(doublings, [2.5, 97.5], method="nearest")],
         }
     return result
+
+
+def own_history_report(later: pd.DataFrame, resamples: int = RESAMPLES) -> dict[str, Any]:
+    """Compare pooled models with models of a repo's own history, on that repo's later rows.
+
+    ``later`` has ``own.<seed>`` beside the pooled models' scores for the repos that qualify.
+    """
+    mine = {f"own.{s}": 1.0 / len(om.SEEDS) for s in om.SEEDS}
+    pooled = mean_over_seeds(100)
+    names = [*mine, *pooled]
+    repos = repo_scores(later, names)
+    c = captures(repos, names, resamples=resamples)
+    difference = minus(pooled, mine)
+    return {
+        "repos": len(repos),
+        "rows": int(len(later)),
+        "positives": int(later["label"].sum()),
+        "descriptive_only": len(repos) < OWN_HISTORY_REPOS,
+        "own_history": {"points": c.point(mine), "ci95": c.interval(mine)},
+        "pooled": {"points": c.point(pooled), "ci95": c.interval(pooled)},
+        "pooled_minus_own": {"points": c.point(difference), "ci95": c.interval(difference)},
+    }
