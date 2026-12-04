@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
 
 from src.arbiter import cheaper_readers as cr
 from src.arbiter import gate_arms
@@ -52,6 +55,77 @@ def test_requests_carry_arm_3s_instructions_schema_and_state() -> None:
     assert glm == {**body, "model": "z-ai/glm-5.3-flash-20260826"}
 
 
+def test_deepseek_pins_particle_without_changing_the_arm_request() -> None:
+    body = cr.openrouter_body(cr.DEEPSEEK, STATE)
+    assert body == {
+        **cr.openrouter_body(cr.GLM, STATE),
+        "model": "deepseek/deepseek-v4.1-flash-1017",
+        "reasoning": {"effort": "high"},
+        "provider": {
+            "only": ["particle-ai/us"],
+            "allow_fallbacks": False,
+            "require_parameters": True,
+            "zdr": True,
+            "data_collection": "deny",
+        },
+    }
+
+
+def test_deepseek_on_sail_changes_only_the_endpoint_and_has_its_own_cache(tmp_path: Path) -> None:
+    particle = cr.openrouter_body(cr.DEEPSEEK, STATE)
+    sail = cr.openrouter_body(cr.DEEPSEEK_SAIL, STATE)
+    assert sail["provider"].pop("only") == ["sail-research/fp4/us"]
+    assert particle["provider"].pop("only") == ["particle-ai/us"]
+    assert sail == particle
+    assert sail["provider"]["zdr"] is True
+    assert cr.cache_path(cr.DEEPSEEK_SAIL, tmp_path) != cr.cache_path(cr.DEEPSEEK, tmp_path)
+
+
+def test_deepseek_retry_and_billing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    client = cr.OpenRouterClient(cr.DEEPSEEK)
+    sleep = Mock()
+    monkeypatch.setattr(cr.time, "sleep", sleep)
+    throttled = Mock(status_code=429)
+    completed = Mock(status_code=200)
+    completed.json.return_value = {
+        "provider": "Particle AI",
+        "choices": [{"finish_reason": "stop", "message": {"content": json.dumps(_answer())}}],
+        "usage": {
+            "prompt_tokens": 1000,
+            "completion_tokens": 150,
+            "prompt_tokens_details": {"cached_tokens": 500},
+            "completion_tokens_details": {"reasoning_tokens": 75},
+            "cost": 0.000163,
+        },
+    }
+    post = Mock(side_effect=[throttled, completed])
+    monkeypatch.setattr(client._http, "post", post)
+
+    result = client.ask(STATE)
+    assert post.call_count == 2
+    assert post.call_args.kwargs["json"] == cr.openrouter_body(cr.DEEPSEEK, STATE)
+    sleep.assert_called_once()
+    assert result["served_by"] == "Particle AI"
+    assert result["usd"] == 0.000163
+    assert result["usage"]["reasoning_tokens"] == 75
+    assert cr.settle_answer({}, result["stop_reason"], result["text"]) == {"answers": _answer()}
+
+
+def test_deepseek_cap_counts_previous_runs_and_reservations(tmp_path: Path) -> None:
+    for reader, usd in ((cr.HAIKU, 6.0), (cr.DEEPSEEK, 19.0)):
+        cache = cr.cache_path(reader, tmp_path)
+        cache.parent.mkdir(parents=True)
+        cache.write_text(json.dumps({"usd": usd}) + "\n")
+    budget = cr.Budget.from_caches(1000.0, tmp_path, reader=cr.DEEPSEEK)
+    assert budget.room == 1.0
+    assert budget.reserve(0.5)
+    assert not budget.reserve(0.75)
+    budget.settle(0.5, 0.25)
+    assert budget.reserve(0.75)
+    assert not budget.reserve(0.01)
+
+
 def test_answers_are_settled_by_arm_3s_rule() -> None:
     good = cr.settle_answer({}, "end_turn", json.dumps(_answer()))
     assert good["answers"][la.RISK_FIELD] == 3.5
@@ -90,3 +164,4 @@ def test_cheaper_readers_are_not_gate_arms() -> None:
     assert "haiku" not in registered
     assert "kimi" not in registered
     assert "glm" not in registered
+    assert "deepseek" not in registered

@@ -24,6 +24,35 @@
   },
   "issue": "HOK-3028",
   "pilots": {
+    "deepseek": {
+      "knowledge_cutoff": "2026-10-17",
+      "knowledge_cutoff_source": "DeepSeek has not published an overall cutoff; using the snapshot release date as a conservative upper bound",
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "provider": "OpenRouter, pinned to Particle AI (particle-ai/us)",
+      "requests": {
+        "answered": 100,
+        "errors": {},
+        "mean_tokens_per_request": {
+          "cached_input_tokens": 922,
+          "input_tokens": 5291,
+          "output_tokens": 4429,
+          "reasoning_tokens": 4265
+        },
+        "median_latency_s": 16.61,
+        "models": [
+          "deepseek/deepseek-v4.1-flash-1017"
+        ],
+        "p90_latency_s": 46.34,
+        "records": 100,
+        "served_by": [
+          "Particle AI"
+        ],
+        "synchronous_requests": 100,
+        "usd": 0.4207,
+        "usd_per_request": 0.0042
+      },
+      "verdict": null
+    },
     "kimi": {
       "knowledge_cutoff": "2025-12-31",
       "knowledge_cutoff_source": "not stated by Moonshot; unverified third-party listing '2025-12', accepted by the owner 2026-11-30",
@@ -55,6 +84,105 @@
     }
   },
   "readers": {
+    "deepseek-sail": {
+      "after_own_cutoff": {
+        "raw_stated_probability": {
+          "positives": 0,
+          "repos": 0,
+          "rows": 0
+        },
+        "stacked": {
+          "positives": 0,
+          "repos": 0,
+          "rows": 0
+        }
+      },
+      "all": {
+        "raw_stated_probability": {
+          "cheaper_capture": 0.2732,
+          "cheaper_minus_frontier": -0.1011,
+          "ci95": [
+            -0.1757,
+            -0.0296
+          ],
+          "frontier_capture": 0.3742,
+          "positives": 1728,
+          "repos": 12,
+          "repos_cheaper_higher": 1,
+          "repos_cheaper_lower": 11,
+          "rows": 3844
+        },
+        "stacked": {
+          "brier_cheaper_minus_frontier": 0.0003,
+          "brier_ci95": [
+            0.0,
+            0.0005
+          ],
+          "cheaper_brier": 0.0163,
+          "cheaper_capture": 0.2868,
+          "cheaper_ece": 0.0116,
+          "cheaper_minus_frontier": -0.1072,
+          "ci95": [
+            -0.1724,
+            -0.0207
+          ],
+          "ece_cheaper_minus_frontier": 0.0021,
+          "ece_ci95": [
+            -0.0001,
+            0.0037
+          ],
+          "frontier_brier": 0.016,
+          "frontier_capture": 0.394,
+          "frontier_ece": 0.0096,
+          "positives": 1728,
+          "repos": 12,
+          "repos_cheaper_higher": 0,
+          "repos_cheaper_lower": 11,
+          "rows": 3844
+        }
+      },
+      "evaluated_rows_unanswered": 270,
+      "knowledge_cutoff": "2026-10-17",
+      "knowledge_cutoff_source": "DeepSeek has not published an overall cutoff; using the snapshot release date as a conservative upper bound",
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "provider": "OpenRouter, pinned to Sail Research (sail-research/fp4/us), 4-bit",
+      "requests": {
+        "answered": 11400,
+        "errors": {
+          "stop_end_turn": 1,
+          "stop_error": 5,
+          "stop_length": 956
+        },
+        "mean_tokens_per_request": {
+          "cached_input_tokens": 2053,
+          "input_tokens": 7460,
+          "output_tokens": 5495,
+          "reasoning_tokens": 5376
+        },
+        "median_latency_s": 43.44,
+        "models": [
+          "deepseek/deepseek-v4.1-flash-1017"
+        ],
+        "p90_latency_s": 137.73,
+        "records": 12362,
+        "served_by": [
+          "Sail Research"
+        ],
+        "synchronous_requests": 12362,
+        "usd": 14.9405,
+        "usd_per_request": 0.0012
+      },
+      "stated_against_truth": {
+        "answered_rows": 3574,
+        "mean_stated_probability": 0.0651,
+        "true_rate": 0.0182
+      },
+      "verdict": {
+        "adoptable": false,
+        "ci_lower_bound_above_minus_8pp": false,
+        "within_3pp": false
+      }
+    },
     "glm": {
       "after_own_cutoff": {
         "raw_stated_probability": {
@@ -80,6 +208,7 @@
           "positives": 1728,
           "repos": 12,
           "repos_cheaper_higher": 0,
+          "repos_cheaper_lower": 11,
           "rows": 3844
         },
         "stacked": {
@@ -107,6 +236,7 @@
           "positives": 1728,
           "repos": 12,
           "repos_cheaper_higher": 1,
+          "repos_cheaper_lower": 10,
           "rows": 3844
         }
       },
@@ -163,6 +293,7 @@
           "positives": 263,
           "repos": 6,
           "repos_cheaper_higher": 1,
+          "repos_cheaper_lower": 4,
           "rows": 579
         },
         "stacked": {
@@ -190,6 +321,7 @@
           "positives": 263,
           "repos": 6,
           "repos_cheaper_higher": 1,
+          "repos_cheaper_lower": 4,
           "rows": 579
         }
       },
@@ -205,6 +337,7 @@
           "positives": 1728,
           "repos": 12,
           "repos_cheaper_higher": 0,
+          "repos_cheaper_lower": 10,
           "rows": 3844
         },
         "stacked": {
@@ -232,6 +365,7 @@
           "positives": 1728,
           "repos": 12,
           "repos_cheaper_higher": 1,
+          "repos_cheaper_lower": 11,
           "rows": 3844
         }
       },
@@ -291,6 +425,7 @@
     "evaluated_positives": 1728,
     "evaluated_rows": 3844,
     "largest_fold_training_rows_unanswered": {
+      "deepseek-sail": 649,
       "frontier": 0,
       "glm": 1,
       "haiku": 0
@@ -298,7 +433,7 @@
     "sample_rows": 12362,
     "stacker_training_rows": 8016
   },
-  "spent_usd_all_readers": 12.9621,
+  "spent_usd_all_readers": 28.3233,
   "unanswered_rows": {
     "raw_stated_probability": "ranked last",
     "stacked": "the frozen recipe's feature-only fallback"
