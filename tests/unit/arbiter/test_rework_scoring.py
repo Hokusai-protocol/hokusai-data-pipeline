@@ -1,10 +1,12 @@
 """Scoring resumes from exact-merge cached readings after hitting the reservation."""
 
 import gzip
+import hashlib
 import json
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from src.arbiter import jev_state, llm_arm, llm_batch, rework_scoring
 from src.arbiter.rework_dataset import FEATURE_MANIFEST_VERSION
@@ -38,6 +40,7 @@ def test_cap_resume_and_cached_rerun(tmp_path, monkeypatch):
         "provenance": {"threshold": {"probability": 0.7}},
     }
     monkeypatch.setattr(rework_scoring, "load_model", lambda path: artifact)
+    (tmp_path / "artifact").write_bytes(b"model bytes")
     requests = []
 
     def batch(rows, corpus, cache, cap_usd):
@@ -78,6 +81,10 @@ def test_cap_resume_and_cached_rerun(tmp_path, monkeypatch):
     assert rework_scoring.score_repository(**options)
     complete = json.loads(out.read_text())
     assert complete["header"]["spend"]["actual_usd"] > 0
+    assert complete["header"]["schema_version"] == "rework_risk_scores/1.1.0"
+    assert complete["header"]["model_file_sha256"] == hashlib.sha256(b"model bytes").hexdigest()
+    assert complete["header"]["training_repository_count"] == 0
+    assert {r["as_of"] for r in complete["rows"]} == {"2026-01-10T00:00:00Z"}
     assert [(r["pr_number"], r["within_repo_rank"], r["flagged"]) for r in complete["rows"]] == [
         (2, 1, True),
         (1, 2, True),
@@ -87,3 +94,23 @@ def test_cap_resume_and_cached_rerun(tmp_path, monkeypatch):
     assert rerun["rows"] == complete["rows"]
     assert rerun["header"]["spend"]["actual_usd"] == 0
     assert requests == [1, 2]
+
+
+def test_a_provider_failure_names_its_cause_without_a_traceback(monkeypatch, tmp_path):
+    anthropic = pytest.importorskip("anthropic")
+
+    class OutOfCredit(anthropic.APIError):
+        def __init__(self):
+            Exception.__init__(self, "low balance")
+            self.status_code = 400
+            self.body = {"error": {"message": "credit balance is too low"}}
+
+    def run(*args, **kwargs):
+        raise OutOfCredit()
+
+    monkeypatch.setattr(rework_scoring.llm_batch, "run", run)
+    with pytest.raises(ValueError) as caught:
+        rework_scoring._request_batches(None, tmp_path, tmp_path, 1.0)
+    assert "OutOfCredit 400: credit balance is too low" in str(caught.value)
+    assert "same cache" in str(caught.value)
+    assert caught.value.__cause__ is None and caught.value.__suppress_context__
