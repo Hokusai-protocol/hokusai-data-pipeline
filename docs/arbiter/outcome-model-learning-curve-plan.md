@@ -1,8 +1,8 @@
 # Does a text model trained on outcomes get better with more data? The plan (HOK-3555)
 
-Written 2026-12-03 and revised the same day, when the issue was revised. The
-revised design has not been run. Changes are in the change log at the end. This is
-a development-only experiment and produces no public claim.
+Written 2026-12-03. Made smaller on 2026-12-04, before any result was read. Changes
+are in the change log at the end. This is a development-only experiment and produces
+no public claim.
 
 **Questions.** A small open-weights model is trained to predict the `cr-0.2.0`
 outcome (reverted or explicitly repaired within 30 days) from what was known at
@@ -10,7 +10,7 @@ merge time.
 
 1. Does its top-decile capture rise as it is trained on more repos?
 2. Does training on outcomes cause the gain, or could the same model already do it?
-3. Does data pooled from many repos beat one repo's own history?
+3. Does data pooled from many repos beat one repo's own history? **Deferred.**
 
 ## Limits to know first
 
@@ -28,6 +28,11 @@ merge time.
    most once, so 25% of the data means about a quarter of the steps. A rising curve
    can partly reflect that.
 5. **12 repos are scored.** One of them holds about half of their positives.
+6. **Long PRs are cut.** A prompt holds at most 4,000 tokens. 42% of prompts were longer
+   and lose the end of their diff, so the trained models read less than the frontier
+   reader did. A gap to that reader is partly this cut.
+7. **Each model trains on few repos:** 3, 6 or 13. The 25% models rest on 3 repos, so which
+   repos they get matters more than in the 12-fold design.
 
 ## Data
 
@@ -48,32 +53,37 @@ merge time.
 - **Order.** Row order never uses `rework_risk_v2_arm.sample_order`, which chose the
   negatives and would put nearly all of them first.
 - **Leakage.** The validator checks the feature columns that the classical model and
-  the stacks read. The text is rebuilt as of the merge by `jev_state`, with the same
-  content and truncation as `llm-snap/0.1.0`. Nothing recorded after merge is used.
+  the stacks read. The text is rebuilt as of the merge by `jev_state`, with the content of
+  `llm-snap/0.1.0`. Nothing recorded after merge is used.
+- **The 4,000-token cap** covers the whole prompt. The text is cut from its end, which is
+  the diff, and a line says so. The question always stays whole. The mean prompt falls
+  from 5,598 to about 2,600 tokens. In 0.3% of rows the title, description and file list
+  alone fill the cap, so no diff is left.
 
 ## Folds and data sizes
 
-- **Folds.** 12. Each scores one repo with models that never trained on it.
-- **The training pool** of a fold is the other 11 scored repos and the 6 training-only
-  repos: 17 repos. They are put in one hash order that also depends on the seed. The
+- **Folds.** 3, with 4 scored repos each, dealt in hash order of the repo identifier. A
+  repo is only scored by models that never trained on it. The HOK-3028 evaluations held out
+  one repo at a time, so they have no 3-fold grouping to reuse. This is the grouping of this
+  plan's first version, which the existing models' numbers below use.
+- **The training pool** of a fold is the other 8 scored repos and the 6 training-only
+  repos: 14 repos. They are put in one hash order that also depends on the seed. The
   training-only repos get no special place in it.
 - **Validation.** The first repo in that order with 100 to 1,000 positives decides
   when to stop. It is not trained on, and all three sizes share it.
-- **Main curve.** 25%, 50% and 100% of the 16 repos left: 4, 8 and 16 repos. They are
-  prefixes of the order, so 25% is inside 50%, and each size doubles the one before.
-- **Secondary curve.** 25% and 50% of the rows of all 16 repos, in order of a hash of the
-  PR identifier. Its 100% is the main curve's 100%.
+- **Main curve.** 25%, 50% and 100% of the 13 repos left: 3, 6 and 13 repos. They are
+  prefixes of the order, so 25% is inside 50%. From 3 to 13 repos is 2.1 doublings.
 - **Seeds.** 0, 1 and 2. A seed sets the start of the LoRA weights, the row order and
   the repo order. The spread across seeds therefore covers training noise and the
   choice of repos.
+- **Deferred.** The secondary curve (25% and 50% of the rows of all training repos) and a
+  repo's own history. Their code stays, and their runs are not in the bundle.
 
 | Training set, per run | Repos | Rows: mean (range) | Positives: mean (range) |
 | --- | --- | --- | --- |
-| Repos, 25% | 4 | 4,952 (2,022 to 9,510) | 3,030 (642 to 6,315) |
-| Repos, 50% | 8 | 10,714 (5,458 to 13,327) | 6,222 (1,960 to 8,069) |
-| Repos, 100% | 16 | 17,166 (13,186 to 18,224) | 9,235 (6,544 to 9,777) |
-| Rows, 25% | 16 | 4,291 (3,296 to 4,556) | 2,300 (1,633 to 2,421) |
-| Rows, 50% | 16 | 8,583 (6,593 to 9,112) | 4,631 (3,277 to 4,875) |
+| 25% | 3 | 3,794 (1,159 to 5,888) | 2,444 (389 to 3,958) |
+| 50% | 6 | 7,929 (4,010 to 11,159) | 4,709 (1,572 to 7,195) |
+| 100% | 13 | 14,062 (10,743 to 15,882) | 7,749 (5,566 to 8,985) |
 
 ## Model and training
 
@@ -92,19 +102,19 @@ learning rate is halved, once, and the change log says so.
 
 ## The untrained model (item 6)
 
-The base model scores the 12,361 evaluation rows twice, before any training:
+The base model reads the 12,361 evaluation rows in two ways, before any training:
 
-1. With the `llm-snap/0.1.0` prompt and truncation, at thinking effort 0. The answer
-   schema is written into the prompt, because Tinker has no structured output.
-2. With the yes/no question that the trained models answer.
+1. **Same question.** The capped yes/no prompt that the trained models answer. Trained
+   minus this reading compares like with like, and is the main comparison.
+2. **`llm-snap/0.1.0` prompt,** which the issue asks for, with its own truncation and thinking
+   effort 0. These answers exist already. They are reused: the prompt and the row ids are
+   unchanged. They count if at least 95% state a usable risk.
 
-**Rule, fixed now.** The first reading is the base model if at least 95% of its answers
-state a usable risk. Otherwise it is the second. The issue's fallback, a logistic
-regression on frozen embeddings, is not possible: Tinker's documentation shows no way
-to get embeddings. The result says which reading was used. Trained minus base is
-reported at each size, paired by repo.
+The issue's fallback, a logistic regression on frozen embeddings, is not possible: Tinker's
+documentation shows no way to get embeddings. Trained minus base is reported at each size
+for both readings, paired by repo.
 
-## A repo's own history (item 7)
+## A repo's own history (item 7), deferred
 
 - Each scored repo is cut where half of its positives have merged. Earlier rows whose
   30 days had passed by then are for training. Later rows are scored.
@@ -123,22 +133,21 @@ reported at each size, paired by repo.
   seeds, which are also reported one by one.
 - **Intervals.** The gate's two-stage bootstrap: repos, then PRs within each repo.
   10,000 resamples, seed 0. Intervals from resampling repos only are shown beside them.
-- **Gain per doubling** of training repos: half of G, because 25% to 100% is two doublings.
+- **Gain per doubling** of training repos: G divided by 2.1 doublings (3 to 13 repos).
 - **Brier score and ECE** of the trained models, weighted to the population.
 - **Existing models on the same rows.** The classical model and the `rework-risk/0.2.0`
-  recipe are refitted on the 12 folds, from scored repos only. The frontier reader,
+  recipe are refitted on the 3 folds, from scored repos only. The frontier reader,
   `claude-haiku-5-5` and GLM 5.3 Flash use their cached answers.
 - **Stacking.** The 0.2.0 stacker with the trained model's log-odds as a third input, at
   each size and seed.
 
-On the earlier 3 folds the existing models' capture was: classical 22.2%, Haiku 28.3%,
+On these folds the existing models' capture was: classical 22.2%, Haiku 28.3%,
 GLM 30.6%, frontier reader 40.9%, `rework-risk/0.2.0` 40.7%.
 
 ## What gain can the rows detect?
 
 G is capture at 100% minus capture at 25%. Its standard error is unknown until the
-models exist, so it was estimated from pairs of existing readers on these rows (with the
-earlier 3-fold design; not recomputed):
+models exist, so it was estimated from pairs of existing readers on these rows:
 
 | Pair | Standard error of the difference |
 | --- | --- |
@@ -148,7 +157,9 @@ earlier 3-fold design; not recomputed):
 
 Random scores, averaged over 3 seeds, give about 0.9 points, which is the least it
 could be. Averaging seeds lowers the error and the choice of repos raises it, so
-this plan assumes 1.5 to 2.5 points. With a normal approximation:
+this plan assumes 1.5 to 2.5 points. The smaller design puts it nearer the upper end:
+a size has 9 models instead of 36, and a 25% model sees only 3 repos. With a normal
+approximation:
 
 | True gain | Called RISING | Called FLAT, proposed rule | Called FLAT, issue's rule |
 | --- | --- | --- | --- |
@@ -176,30 +187,29 @@ rules, so both labels are reported.
   gain is still possible. The proposed rule says FLAT only when the data exclude one.
 - **Floor.** FLAT if capture at 100% is not above the classical model.
 - **Credited to outcome training.** Yes if trained minus base at 100% has an interval
-  above 0. Otherwise a RISING outcome is reported as unattributed.
+  above 0 for both readings of the base model (only the first, if the second is not
+  usable). Otherwise a RISING outcome is reported as unattributed.
 - **Adds to the frontier reader.** Yes if the stack at 100% minus the frontier reading
   has an interval above 0.
-- **Pooled against own history.** The difference is reported with its interval.
 - **If RISING,** the result estimates how many doublings would reach the frontier
   reader, with an interval.
 
 ## Runs, time and cost
 
-| Order | Stage | Runs | Most hours |
-| --- | --- | --- | --- |
-| 1 | Untrained model | 2 | 3 |
-| 2 | Main curve, one seed at a time | 108 | 171 |
-| 3 | Own history | 30 | 5 |
-| 4 | Secondary curve | 72 | 74 |
-| | **All** | **212** | **253** |
+Tokens in millions. Training includes validation.
 
-- The hours assume 13,000 tokens per second for training and scoring, and that no run
-  stops early. The old run trained at 12,000 and the smoke run at 14,000. Scoring now
-  uses the training client, whose speed has not been measured.
-- **The main curve alone may pass 5 days** (about 7), and the secondary curve adds about
-  3. It therefore runs last. A stop after any seed leaves whole curves for the seeds before it.
-- **Running several runs at once.** Tinker's documentation gives no limit for the free
-  tier. The number of workers is an option and defaults to 1.
+| Order | Stage | Runs | Training | Scoring |
+| --- | --- | --- | --- | --- |
+| 1 | Untrained model, same question | 1 | 0 | 32 |
+| 2 | Seed 0: every fold and size | 9 | 244 | 97 |
+| 3 | Seed 1 | 9 | 197 | 97 |
+| 4 | Seed 2 | 9 | 235 | 97 |
+| | **All** | **28** | **676** | **323** |
+
+- **Time.** The free tier allowed about 212M tokens a day. At that rate everything takes at
+  most 4.7 days, or 3.2 days if scoring has an allowance of its own, which is unknown.
+- **Throttling is normal.** The service allows a few minutes of work and then pauses for an
+  hour or more. A run saves its state every 25 steps and continues from there.
 - **Cost.** 0 USD: only the free model ID runs, and no paid ID is in the code. The server's
   own name for the model is checked before any text is sent. Each request's list price is
   written to a ledger first, and a request that would pass 300 USD is refused.
@@ -234,3 +244,12 @@ rules, so both labels are reported.
 - **2026-12-03, after the smoke run and before any result was read.** Scoring requests now
   overlap, because one at a time was about 6 times slower. Four runs train at once. What is
   trained and scored is unchanged. The hours in the table above came before both changes.
+- **2026-12-04, a smaller design, before any result was read.** The free tier throttled the
+  run to about 212M tokens a day, at which the 212 runs would take about 54 days. Paying
+  would cost 7,300 to 8,700 USD against a 300 USD cap. The run was stopped after 6 runs (2
+  base, 4 trained). With the owner's approval: 3 folds instead of 12, prompts capped at 4,000
+  tokens, and the secondary curve and own history deferred. The sizes, seeds, inner validation
+  stop, metrics and outcome rules for the curve stay. The 4 trained models are not used. Of the
+  finished answers only those to the `llm-snap/0.1.0` prompt are.
+- **2026-12-04, also before any result was read.** Trained models are scored through a sampling
+  client. Credit to outcome training now needs a gain over both readings of the base model.
