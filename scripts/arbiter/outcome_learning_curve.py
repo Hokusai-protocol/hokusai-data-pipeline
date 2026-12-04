@@ -8,7 +8,7 @@ this machine, with the virtualenv that has ``tinker``::
   PY=~/.venvs/hok-3555/bin/python
   $PY scripts/arbiter/outcome_learning_curve.py prepare   # merge-time text, leakage check, counts
   $PY scripts/arbiter/outcome_learning_curve.py bundle    # the folder that trains elsewhere
-  $PY scripts/arbiter/outcome_learning_curve.py collect --results <returned results folder>
+  $PY scripts/arbiter/outcome_learning_curve.py collect --results <returned> <first bundle's>
   $PY scripts/arbiter/outcome_learning_curve.py evaluate --public-out docs/arbiter/....json
 
 Training happens in the bundle, by ``outcome_remote.py``. Nothing here contacts Tinker.
@@ -51,7 +51,10 @@ SLICE = "~/.hokusai-private/hok-3028-slice.json"
 DEV_ROWS = "~/.hokusai-private/hok-3028-arm5-v2/dev-rows.parquet"
 FRONTIER_CACHE = "~/.hokusai-private/hok-3028-arm5-v2/llm-scores.jsonl"
 CHEAPER = ("haiku", "glm")
-CONTEXT_TOKENS = 65_536
+PROMPT_TOKENS = 4_000  # the most a prompt may hold, with the question
+CUT = "\n[the rest is cut]"
+BUNDLE = "bundle-small"
+STAGES = ("base", "repos")  # ``own`` and ``rows`` are deferred
 # The untrained model's stated risk counts as usable when it parses for this share of rows.
 USABLE_SHARE = 0.95
 
@@ -124,7 +127,6 @@ class Renderer(NamedTuple):
     """Turns a merge-time state into token ids, locally and without a key."""
 
     question: Callable[[dict[str, Any]], remote.Prompt]
-    reader: Callable[[dict[str, Any]], np.ndarray]
     empty_question: np.ndarray
     decode: Callable[[Sequence[int]], str]
 
@@ -136,27 +138,35 @@ def cookbook_renderer() -> Renderer:
     from tinker_cookbook.tokenizer_utils import get_tokenizer
 
     tokenizer = get_tokenizer(remote.MODEL)
-    renderer = renderers.get_renderer(
-        model_info.get_recommended_renderer_name(remote.MODEL), tokenizer
-    )
-    decisions = DecisionRenderer(renderer)
-    # llm-snap/0.1.0 sends the schema as an output format; here it has to be in the text.
-    system = (
-        f"{la.system_prompt()}\n\nAnswer with one JSON object that matches this schema, and "
-        f"nothing else:\n{json.dumps(la.output_schema())}"
-    )
+    name = model_info.get_recommended_renderer_name(remote.MODEL)
+    decisions = DecisionRenderer(renderers.get_renderer(name, tokenizer))
 
     def ask(text: str) -> remote.Prompt:
         shown = decisions.render(Decision(f"{text}\n\n{om.QUESTION}", om.CHOICES))
         tokens = np.array(shown.tokens, dtype=np.uint32)
         return remote.Prompt(tokens, shown.label_tokens["yes"], shown.label_tokens["no"])
 
-    def read(state: dict[str, Any]) -> np.ndarray:
-        user = json.dumps(state, ensure_ascii=False)
-        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-        return np.array(renderer.build_generation_prompt(messages, effort=0.0).to_ints(), np.uint32)
+    def question(state: dict[str, Any]) -> remote.Prompt:
+        text = om.render_change(state)
+        return cap_prompt(text, ask, tokenizer.encode, tokenizer.decode)
 
-    return Renderer(lambda s: ask(om.render_change(s)), read, ask("").tokens, tokenizer.decode)
+    return Renderer(question, ask("").tokens, tokenizer.decode)
+
+
+def cap_prompt(
+    text: str,
+    ask: Callable[[str], remote.Prompt],
+    encode: Callable[[str], Sequence[int]],
+    decode: Callable[[Sequence[int]], str],
+) -> remote.Prompt:
+    """Return the prompt, with the end of a long text cut. The question stays whole."""
+    prompt = ask(text)
+    tokens = encode(text) if len(prompt.tokens) > PROMPT_TOKENS else []
+    keep = len(tokens)
+    while len(prompt.tokens) > PROMPT_TOKENS:
+        keep -= len(prompt.tokens) - PROMPT_TOKENS
+        prompt = ask(decode(tokens[:keep]).rstrip("\ufffd") + CUT)
+    return prompt
 
 
 def row_ids(sample: pd.DataFrame, private: Path) -> list[str]:
@@ -171,32 +181,31 @@ def row_ids(sample: pd.DataFrame, private: Path) -> list[str]:
 
 
 def stage_tokens(runs: Sequence[om.Run], lengths: np.ndarray) -> dict[str, dict[str, int]]:
-    """Return the most tokens each stage can train on and score."""
+    """Return the runs, and the most tokens they can train on, validate on and score."""
     total: dict[str, dict[str, int]] = {}
     for run in runs:
-        scored = int(lengths[run.score].sum())
-        stage = total.setdefault(run.stage, {"train": 0, "score": 0, "base": 0})
-        if run.stage == "base":
-            stage["base"] += scored
-            continue
+        key = "base" if run.stage == "base" else f"{run.stage} seed {run.seed}"
+        stage = total.setdefault(key, {"runs": 0, "train": 0, "validate": 0, "score": 0})
+        stage["runs"] += 1
         stage["train"] += remote.MAX_PASSES * int(lengths[run.train].sum())
-        stage["score"] += remote.CHECKS * int(lengths[run.validate].sum()) + scored
+        stage["validate"] += remote.CHECKS * int(lengths[run.validate].sum())
+        stage["score"] += int(lengths[run.score].sum())
     return total
 
 
 def bundle(args: argparse.Namespace, renderer: Renderer | None = None) -> dict[str, Any]:
     """Write the self-contained training folder: hashed ids, token ids, labels, weights, code."""
-    out = args.private / "bundle"
+    out = args.private / BUNDLE
     if (out / "results").exists():
         raise ValueError("The bundle folder holds results: move them away first")
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(mode=0o700)
     renderer = renderer or cookbook_renderer()
     sample = load_sample(args)
-    runs = om.all_runs(sample)
+    # The first bundle's answers to the reader prompt are finished and reused.
+    runs = [r for r in om.all_runs(sample) if r.stage in STAGES and r.name != om.BASE_READER]
     place = {k: i for i, k in enumerate(zip(sample["repo"], sample["pr_number"], strict=True))}
     questions: list[Any] = [None] * len(sample)
-    readers: list[Any] = [None] * int((sample["fold"] >= 0).sum())
     example = None
     for key, state in om.states(args.private / "states.jsonl"):
         row = place.get(key)
@@ -204,15 +213,10 @@ def bundle(args: argparse.Namespace, renderer: Renderer | None = None) -> dict[s
             continue
         example = renderer.question(state)
         questions[row] = example.tokens
-        if row < len(readers):
-            readers[row] = renderer.reader(state)
-    missing = sum(p is None for p in [*questions, *readers])
+    missing = sum(p is None for p in questions)
     if missing:
         raise ValueError(f"{missing} rows have no state; run the prepare command")
-    if max(map(len, [*questions, *readers])) + remote.ANSWER_TOKENS > CONTEXT_TOKENS:
-        raise ValueError("A prompt does not fit the context")
     remote.save_tokens(out, "question", questions)
-    remote.save_tokens(out, "reader", readers)
     np.save(out / "ids.npy", np.array(row_ids(sample, args.private)))
     np.save(out / "labels.npy", sample["label"].to_numpy(np.int8))
     np.save(out / "weights.npy", sample["weight"].to_numpy(np.float32))
@@ -221,9 +225,7 @@ def bundle(args: argparse.Namespace, renderer: Renderer | None = None) -> dict[s
     listed = []
     end = 0
     for run in runs:
-        entry: dict[str, Any] = {
-            k: getattr(run, k) for k in ("name", "stage", "seed", "prompt_set")
-        }
+        entry: dict[str, Any] = {k: getattr(run, k) for k in ("name", "stage", "seed")}
         for part in ("train", "validate", "score"):
             rows = getattr(run, part)
             entry[part] = [end, end + len(rows)]
@@ -233,11 +235,9 @@ def bundle(args: argparse.Namespace, renderer: Renderer | None = None) -> dict[s
     np.save(out / "indices.npy", np.concatenate(indices))
     lengths = np.array([len(p) for p in questions])
     manifest = {
-        "prompt_sets": ["question", "reader"],
         "yes": int(example.yes),
         "no": int(example.no),
         "empty_question": [int(t) for t in renderer.empty_question],
-        "stage_tokens": stage_tokens(runs, lengths),
         "runs": listed,
     }
     (out / "manifest.json").write_text(json.dumps(manifest))
@@ -250,7 +250,8 @@ def bundle(args: argparse.Namespace, renderer: Renderer | None = None) -> dict[s
         "megabytes": round(sum(p.stat().st_size for p in out.iterdir()) / 1e6),
         "runs": len(runs),
         "tokens_per_row": {"mean": int(lengths.mean()), "most": int(lengths.max())},
-        "most_tokens_by_stage": manifest["stage_tokens"],
+        "prompts_at_the_cap": round(float((lengths > PROMPT_TOKENS - 50).mean()), 3),
+        "most_tokens_by_stage": stage_tokens(runs, lengths),
     }
 
 
@@ -266,21 +267,26 @@ def reader_risk(text: str) -> float | None:
 
 
 def collect(args: argparse.Namespace, decode: Callable | None = None) -> dict[str, Any]:
-    """Map returned score files back to rows. Every finished run must have scored every row."""
+    """Map returned score files back to rows. Every finished run must have scored every row.
+
+    A run is read from the first results folder that finished it.
+    """
     sample = load_sample(args)
     row_of = {h: i for i, h in enumerate(row_ids(sample, args.private))}
     found: dict[str, dict[str, Any]] = {}
     unfinished = 0
     for run in om.all_runs(sample):
-        log = remote.read_jsonl(args.results / f"log-{run.name}.jsonl")
-        if not any("done" in r for r in log):
-            unfinished += 1
+        logs = {f: remote.read_jsonl(f / f"log-{run.name}.jsonl") for f in args.results}
+        finished = [f for f, log in logs.items() if any("done" in r for r in log)]
+        if not finished:
+            unfinished += run.stage in STAGES
             continue
-        records = remote.read_jsonl(args.results / f"scores-{run.name}.jsonl")
+        log = logs[finished[0]]
+        records = remote.read_jsonl(finished[0] / f"scores-{run.name}.jsonl")
         answers = {row_of[r["id"]]: r["answer"] for r in records}
         if set(answers) != set(run.score.tolist()):
             raise ValueError(f"{run.name} did not score exactly its own rows")
-        if run.prompt_set == "reader":
+        if run.name == om.BASE_READER:
             decode = decode or cookbook_renderer().decode
             answers = {i: reader_risk(decode(a)) for i, a in answers.items()}
         seconds = sum(r["seconds"] for r in log if "done" in r)
@@ -298,8 +304,8 @@ def add_answers(
     columns: dict[str, np.ndarray] = {}
     for run in runs:
         if run.name not in found:
-            if run.stage == "rows":
-                continue  # the secondary curve runs last and may be missing
+            if run.stage not in STAGES:
+                continue  # deferred
             raise ValueError(f"{run.name} is not collected yet")
         name = {
             "repos": oe.trained(run.percent, run.seed),
@@ -313,13 +319,11 @@ def add_answers(
     rows = [c for c in scored if c.startswith("rows.")]
     if len(rows) < (len(om.PERCENTS) - 1) * len(om.SEEDS) or scored[rows].isna().any(axis=None):
         scored = scored.drop(columns=rows)  # report the secondary curve whole or not at all
-    usable = float(scored["base-reader"].notna().mean())
+    scored[oe.BASE] = scored[om.BASE_CAPPED]
+    usable = float(scored[om.BASE_READER].notna().mean())
     if usable >= USABLE_SHARE:
-        scored[oe.BASE] = scored["base-reader"].fillna(-1.0)  # unanswered rows rank last
-    else:
-        scored[oe.BASE] = scored["base-question"]
-    read = "llm-snap/0.1.0 prompt" if usable >= USABLE_SHARE else "yes/no question"
-    return scored, {"base_model_read_by": read, "base_model_usable_answers": round(usable, 4)}
+        scored[oe.BASE_READER] = scored[om.BASE_READER].fillna(-1.0)  # unanswered rows rank last
+    return scored, {"base_reader_usable_answers": round(usable, 4)}
 
 
 def calibration(scores: pd.DataFrame) -> dict[str, dict[str, float]]:
@@ -360,10 +364,14 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     for name, (answers, known) in read.items():
         scores[name] = oe.stated_score(answers, known)
     others = [oe.CLASSICAL, *CHEAPER, oe.FRONTIER, oe.STACKED_V2]
-    result = oe.report(scores, others, args.resamples)
+    repos = {r.percent: sample["repo"].iloc[r.train].nunique() for r in runs if r.stage == "repos"}
+    doublings = float(np.log2(repos[100] / repos[25]))
+    result = oe.report(scores, others, args.resamples, doublings=doublings)
     result.update(base)
-    later = scores[scores[[f"own.{s}" for s in om.SEEDS]].notna().all(axis=1)]
-    result["own_history"] = oe.own_history_report(later, args.resamples)
+    own = [f"own.{s}" for s in om.SEEDS]
+    if set(own) <= set(scores):
+        later = scores[scores[own].notna().all(axis=1)]
+        result["own_history"] = oe.own_history_report(later, args.resamples)
     result["calibration"] = calibration(scores)
     result["training_sets"] = counts(sample, runs)
     minutes: dict[str, list[float]] = {}
@@ -383,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--corpus-root", type=_path, default=_path(CORPUS))
     p.add_argument("--exclude-slice", type=_path, default=_path(SLICE), help="read, never echoed")
     p.add_argument("--private", type=om.private_dir, default=om.PRIVATE, help="owner-only outputs")
-    p.add_argument("--results", type=_path, help="collect: the returned results folder")
+    p.add_argument("--results", type=_path, nargs="+", help="collect: returned results folders")
     p.add_argument("--resamples", type=int, default=oe.RESAMPLES)
     p.add_argument("--public-out", type=Path, help="evaluate: pooled numbers, safe for git")
     args = p.parse_args(argv)

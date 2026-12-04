@@ -59,7 +59,7 @@ def sample(rows, monkeypatch) -> pd.DataFrame:
 def test_training_only_repos_are_never_scored(sample):
     extra = sample["fold"] == -1
     assert set(sample.loc[extra, "repo"]) == {f"sealed/r{i}" for i in range(6)}
-    assert sorted(sample.loc[~extra, "fold"].unique()) == list(range(12))
+    assert sample[~extra].groupby("fold")["repo"].nunique().tolist() == [4, 4, 4]
     runs = om.all_runs(sample)
     assert not any(extra.iloc[r.score].any() for r in runs)
     assert any(extra.iloc[r.train].any() for r in runs)
@@ -76,23 +76,21 @@ def test_a_run_never_sees_the_repo_it_scores_or_its_validation_repo_in_training(
 
 def test_data_sizes_nest(sample):
     runs = {r.name: r for r in om.all_runs(sample)}
-    for fold in range(12):
-        for stage in ("repos", "rows"):
-            parts = [set(runs[f"{stage}-f{fold:02d}-p{p:03d}-s0"].train) for p in (25, 50)]
-            parts.append(set(runs[f"repos-f{fold:02d}-p100-s0"].train))
-            assert parts[0] < parts[1] < parts[2]
-        counts = [
-            sample["repo"].iloc[runs[f"repos-f{fold:02d}-p{p:03d}-s0"].train].nunique()
-            for p in om.PERCENTS
-        ]
-        assert counts == [4, 8, 16]
-        small = runs[f"rows-f{fold:02d}-p025-s0"].train
-        assert abs(sample["label"].iloc[small].mean() - sample["label"].mean()) < 0.15
+    for fold in range(om.FOLDS):
+        full = runs[f"fold{fold}-p100-s0"].train
+        for stage in ("fold", "rows"):
+            parts = [set(runs[f"{stage}{fold}-p{p:03d}-s0"].train) for p in (25, 50)]
+            assert parts[0] < parts[1] < set(full)
+        trained = [runs[f"fold{fold}-p{p:03d}-s0"].train for p in om.PERCENTS]
+        assert [sample["repo"].iloc[t].nunique() for t in trained] == [3, 6, 13]
 
 
-def test_the_secondary_curve_runs_last(sample):
-    stages = [r.stage for r in om.all_runs(sample)]
-    assert stages == ["base"] * 2 + ["repos"] * 36 + ["own"] * 12 + ["rows"] * 24
+def test_each_seed_is_whole_before_the_next_and_deferred_stages_come_last(sample, monkeypatch):
+    monkeypatch.setattr(om, "SEEDS", (0, 1))
+    runs = om.all_runs(sample)
+    stages = [r.stage for r in runs]
+    assert stages == ["base"] * 2 + ["repos"] * 18 + ["own"] * 24 + ["rows"] * 12
+    assert [r.seed for r in runs if r.stage == "repos"] == [0] * 9 + [1] * 9
 
 
 def test_own_history_trains_only_on_outcomes_known_before_the_scored_rows(sample):
@@ -172,18 +170,45 @@ def test_backend_needs_a_key_from_the_environment(monkeypatch):
         remote.TinkerBackend()
 
 
-def test_only_transient_errors_are_retried():
-    def error(status: int) -> Exception:
-        e = Exception()
-        e.status_code = status
-        return e
+def error(name: str = "Exception", **fields) -> Exception:
+    return type(name, (Exception,), fields)()
 
-    assert all(remote.is_transient(error(s)) for s in (408, 429, 500, 503))
-    assert not any(remote.is_transient(error(s)) for s in (400, 401, 402, 403, 404))
+
+def test_only_transient_errors_are_retried_without_limit():
+    assert all(remote.is_transient(error(status_code=s)) for s in (408, 410, 429, 500, 503))
+    assert not any(remote.is_transient(error(status_code=s)) for s in (400, 401, 402, 403, 404))
     assert remote.is_transient(ConnectionError())
+    assert remote.is_transient(error("RetryableException"))  # a request expired in a long pause
     assert not remote.is_transient(remote.SpendCapError())
     assert not remote.is_transient(remote.ModelError())
     assert not remote.is_transient(KeyError())
+
+
+def test_an_http_status_behind_a_value_error_counts():
+    """The SDK raises some HTTP errors as a ValueError from the original."""
+    for status, transient, lost in ((402, False, False), (404, False, True), (503, True, False)):
+        hidden = ValueError()
+        hidden.__cause__ = error(status_code=status)
+        assert remote.is_transient(hidden) is transient
+        assert remote.may_be_lost_session(hidden) is lost
+
+
+def test_a_pause_past_the_sdk_s_own_timeout_is_retried():
+    """Runs the SDK's retry handler with a request that never gets an answer."""
+    asyncio = pytest.importorskip("asyncio")
+    pytest.importorskip("tinker")
+    from tinker.lib.retry_handler import RetryConfig, RetryHandler
+
+    async def paused() -> None:
+        await asyncio.sleep(60)
+
+    async def run() -> None:
+        assert RetryConfig().progress_timeout == 120 * 60
+        await RetryHandler(RetryConfig(progress_timeout=0.05)).execute(paused)
+
+    with pytest.raises(Exception, match="No progress made") as caught:
+        asyncio.run(run())
+    assert remote.is_transient(caught.value)
 
 
 # ------------------------------------------------------------------ the service, stubbed
@@ -204,41 +229,49 @@ class FakeSession:
         return [float(p.tokens[1]) for p in prompts]
 
     def save(self, name):
-        path = f"tinker://{len(self.service.states)}/{name}"
+        self.service.saves += 1
+        path = f"tinker://{self.service.saves}/{name}"
         self.service.states[path] = self.at
         return path
+
+    save_sampler = save
 
 
 class FakeService:
     """Answers with the prompt's second token. Raises the queued errors, by request number."""
 
     def __init__(self, errors: dict[int, Exception] | None = None) -> None:
-        self.errors, self.requests, self.steps, self.closed = errors or {}, 0, 0, 0
+        self.errors, self.requests, self.steps, self.saves = errors or {}, 0, 0, 0
         self.states: dict[str, int] = {}
+        self.training_clients = self.most_clients = self.most_states = self.closed = 0
+        self.resumed: list[int] = []
 
     def request(self):
         self.requests += 1
+        self.most_states = max(self.most_states, len(self.states))
         if self.requests in self.errors:
             raise self.errors.pop(self.requests)
 
-    def start(self, seed):
-        return FakeSession(self)
+    def start(self, seed, at=0):
+        self.training_clients += 1
+        self.most_clients = max(self.most_clients, self.training_clients)
+        return FakeSession(self, at)
 
     def resume(self, state):
-        return FakeSession(self, self.states[state])
+        self.resumed.append(self.states[state])
+        return self.start(0, self.states[state])
 
     def delete(self, state):
         del self.states[state]
 
     def close(self):
         self.closed += 1
+        self.training_clients = 0
 
-    def base_logits(self, prompts):
+    def logits(self, prompts, sampler=None):
+        assert sampler is None or sampler in self.states
+        assert self.training_clients == 0  # the trained model's client was closed first
         return FakeSession(self).logits(prompts)
-
-    def base_answers(self, prompts):
-        self.request()
-        return [[int(p.tokens[1])] for p in prompts]
 
 
 def fake_renderer() -> cli.Renderer:
@@ -247,7 +280,6 @@ def fake_renderer() -> cli.Renderer:
 
     return cli.Renderer(
         question=question,
-        reader=lambda state: np.array([2, state["n"]], dtype=np.uint32),
         empty_question=np.array([1, 5, 9]),
         decode=lambda tokens: f"risk {tokens[0]}",
     )
@@ -264,22 +296,24 @@ def args(sample, tmp_path, monkeypatch) -> argparse.Namespace:
     monkeypatch.setattr(os, "fsync", lambda fd: None)
     args = argparse.Namespace(private=om.private_dir(tmp_path / "private"))
     cli.bundle(args, fake_renderer())
-    args.results = args.private / "bundle" / "results"
+    args.results = [args.private / cli.BUNDLE / "results"]
     return args
 
 
 def runner(args, service) -> remote.Runner:
-    folder = args.private / "bundle"
-    args.results.mkdir(exist_ok=True)
-    ledger = remote.Ledger(args.results / "spend.jsonl")
-    return remote.Runner(lambda: service, remote.Bundle(folder), ledger, args.results)
+    folder = args.private / cli.BUNDLE
+    out = args.results[0]
+    out.mkdir(exist_ok=True)
+    return remote.Runner(
+        lambda: service, remote.Bundle(folder), remote.Ledger(out / "spend.jsonl"), out
+    )
 
 
 # ------------------------------------------------------------------ bundle, train, collect
 
 
 def test_the_bundle_holds_no_repo_no_pr_number_and_no_salt(args, sample):
-    folder = args.private / "bundle"
+    folder = args.private / cli.BUNDLE
     salt = (args.private / "salt").read_bytes()
     for path in folder.iterdir():
         content = path.read_bytes()
@@ -288,20 +322,32 @@ def test_the_bundle_holds_no_repo_no_pr_number_and_no_salt(args, sample):
     assert len(set(np.load(folder / "ids.npy"))) == len(sample)
 
 
-def test_bundle_train_and_collect_end_to_end(args, sample):
-    class ThrottledError(Exception):
-        status_code = 429
+def first_bundle_results(args, sample):
+    """Write the first bundle's results: the reader's answers, and others that must not be used."""
+    old = args.private / "old"
+    old.mkdir()
+    ids = cli.row_ids(sample, args.private)
+    scored = np.flatnonzero(sample["fold"] >= 0)
+    for name in ("base-reader", "base-question", "repos-f00-p025-s0"):
+        records = [{"id": ids[i], "answer": [int(i)]} for i in scored]
+        remote.append_jsonl(old / f"scores-{name}.jsonl", records)
+        remote.append_jsonl(old / f"log-{name}.jsonl", [{"done": True, "seconds": 1}])
+    return old
 
-    service = FakeService({3: ThrottledError(), 40: ConnectionError(), 90: ThrottledError()})
+
+def test_bundle_train_and_collect_end_to_end(args, sample):
+    errors = {3: error("Throttled", status_code=429), 40: ConnectionError()}
+    service = FakeService({**errors, 90: error("RetryableException")})
     waits = []
     job = runner(args, service)
+    names = [r["name"] for r in job.bundle.manifest["runs"]]
+    assert len(names) == 10 and names[0] == "base-capped"
     assert remote.train_all(job, sleep=waits.append) is None
     assert len(waits) == 3 and service.states == {}  # every checkpoint was deleted
-    status = (args.results / "status.json").read_text()
+    assert service.most_clients == 1 and service.most_states <= 3
+    status = (args.results[0] / "status.json").read_text()
     assert status.count("\n") == 1
-    runs = om.all_runs(sample)
-    assert service.closed == len(runs) + 3  # each run and each retry closed its session
-    expected = {"runs_done": len(runs), "runs_left": 0, "last_error": "ThrottledError"}
+    expected = {"runs_done": 10, "runs_left": 0, "last_error": "RetryableException"}
     assert {k: v for k, v in json.loads(status).items() if k != "at"} == expected
 
     # A second call finds everything done.
@@ -309,68 +355,98 @@ def test_bundle_train_and_collect_end_to_end(args, sample):
     remote.train_all(runner(args, again))
     assert again.requests == 0
 
-    assert cli.collect(args, fake_renderer().decode)["runs_collected"] == len(runs)
+    args.results.append(first_bundle_results(args, sample))
+    counts = cli.collect(args, fake_renderer().decode)
+    assert counts == {"runs_collected": 11, "runs_unfinished": 0}
     found = json.loads((args.private / "collected.json").read_text())
-    scored, base = cli.add_answers(sample, runs, found)
+    scored, base = cli.add_answers(sample, om.all_runs(sample), found)
     place = scored.index.to_numpy(float)
-    for column in ("outcome.25.0", "outcome.100.0", "rows.50.0", "base-question", oe.BASE):
+    for column in ("outcome.25.0", "outcome.100.0", oe.BASE, oe.BASE_READER):
         assert np.array_equal(scored[column], place)  # each answer is back on its own row
-    assert base["base_model_usable_answers"] == 1.0
-    assert 0 < scored["own.0"].notna().sum() < len(scored)
-
-    # A stop before the secondary curve still evaluates, without that curve.
-    partial = {k: v for k, v in found.items() if not k.startswith("rows-f11")}
-    assert not [c for c in cli.add_answers(sample, runs, partial)[0] if c.startswith("rows.")]
+    assert base["base_reader_usable_answers"] == 1.0
 
 
-def test_a_restart_resumes_at_the_last_checkpoint(args, sample):
-    whole = FakeService()
-    job = runner(args, whole)
-    run = next(r for r in job.bundle.manifest["runs"] if r["name"] == "repos-f00-p100-s0")
-    job.train(run, job.connect())
-    states = [r for r in remote.read_jsonl(job.log(run)) if "state" in r]
+def test_a_restart_resumes_at_the_last_checkpoint(args, monkeypatch):
+    monkeypatch.setattr(remote, "SAVE_EVERY", 2)
+    monkeypatch.setattr(remote, "PATIENCE", 99)  # the stub's loss never improves
+    service = FakeService()
+    job = runner(args, service)
+    run = next(r for r in job.bundle.manifest["runs"] if r["name"] == "fold0-p100-s0")
+    steps = remote.step_count(len(job.bundle.part(run, "train")))
+    assert steps > 8
+    whole = job.train(run, service)
+    saved = [r["step"] for r in remote.read_jsonl(job.log(run)) if "state" in r]
+    assert service.steps == steps and whole in service.states
     job.log(run).unlink()
 
-    broken = FakeService({states[0]["step"] + 12: ConnectionError()})
-    job = runner(args, broken)
+    broken = FakeService({service.requests - 4: ConnectionError()})
     with pytest.raises(ConnectionError):
-        job.train(run, job.connect())
-    assert [r["step"] for r in remote.read_jsonl(job.log(run)) if "state" in r]
-    job.train(run, job.connect())
-    after = [r for r in remote.read_jsonl(job.log(run)) if "state" in r]
-    assert [r["step"] for r in after] == [r["step"] for r in states]
+        job.train(run, broken)
+    before = broken.steps
+    job.train(run, broken)
+    assert len(broken.resumed) == 1 and broken.resumed[0] > 0
+    assert before - broken.resumed[0] <= 3  # at most the steps since the last checkpoint
+    assert [r["step"] for r in remote.read_jsonl(job.log(run)) if "state" in r] == saved
+
+
+def test_a_lost_session_is_replaced_but_a_lasting_error_stops(args):
+    lost = {n: error("NotFound", status_code=404) for n in (6, 7)}
+    assert remote.train_all(runner(args, FakeService(lost)), sleep=lambda s: None) is None
+    for path in args.results[0].iterdir():
+        path.unlink()
+    lasting = FakeService({n: error("NotFound", status_code=404) for n in range(1, 99)})
+    assert remote.train_all(runner(args, lasting), sleep=lambda s: None) == "NotFound"
+    assert lasting.requests == remote.MAX_LOST
 
 
 def test_an_error_that_needs_a_person_stops_every_run(args):
     class BillingError(Exception):
         status_code = 402
 
-    service = FakeService({5: BillingError("text of a pull request")})
-    assert remote.train_all(runner(args, service), workers=2) == "BillingError"
-    status = (args.results / "status.json").read_text()
+    service = FakeService({1: BillingError("text of a pull request")})
+    assert remote.train_all(runner(args, service)) == "BillingError"
+    status = (args.results[0] / "status.json").read_text()
     assert "BillingError (stopped)" in status and "pull request" not in status
 
 
 def test_collect_refuses_scores_of_other_rows(args):
     remote.train_all(runner(args, FakeService()))
-    path = next(args.results.glob("scores-own-*"))
+    path = next(args.results[0].glob("scores-fold0-*"))
     path.write_text("".join(path.read_text().splitlines(keepends=True)[1:]))
     with pytest.raises(ValueError, match="exactly its own rows"):
         cli.collect(args, fake_renderer().decode)
+
+
+def test_a_long_prompt_loses_its_end_and_keeps_the_question(monkeypatch):
+    monkeypatch.setattr(cli, "PROMPT_TOKENS", 100)
+
+    def ask(text):  # one token per character, then a question of three
+        return remote.Prompt(np.array([*map(ord, text), 1, 2, 3]), 7, 8)
+
+    def cap(text):
+        tokens = cli.cap_prompt(text, ask, list, "".join).tokens.tolist()
+        assert tokens[-3:] == [1, 2, 3]
+        return "".join(map(chr, tokens[:-3]))
+
+    assert cap("x" * 97) == "x" * 97
+    long = cap("start" + "x" * 5000)
+    assert long.startswith("start") and long.endswith(cli.CUT) and len(long) == 97
 
 
 def test_smoke_scores_no_pull_request(args):
     seen = []
 
     class Service(FakeService):
-        def base_logits(self, prompts):
+        def logits(self, prompts, sampler=None):
             seen.extend(prompts)
-            return [0.0] * len(prompts)
+            return super().logits(prompts, sampler)
 
-    result = remote.smoke(runner(args, Service()), steps=2)
+    service = Service()
+    result = remote.smoke(runner(args, service), steps=2)
     assert len(result["loss_by_step"]) == 2 and len(seen) == remote.SCORE_ROWS
-    assert all(len(p.tokens) == 4003 for p in seen)  # made-up text and the question
-    assert set(result["most_hours_by_stage"]) == {"base", "repos", "own", "rows"}
+    assert all(len(p.tokens) == 4000 for p in seen)  # made-up text and the question
+    assert service.states == {} and service.most_clients == 1
+    assert result["largest_difference_between_scorers"] == 0
 
 
 def test_training_stops_once_validation_stops_improving():
@@ -410,14 +486,15 @@ def test_tinker_requests_match_the_sdk():
             outputs = [{"logprobs": pair(d.model_input.length + 1)} for d in data]
             return Future(type("Output", (), {"loss_fn_outputs": outputs}))
 
-        def sample(self, prompt, num_samples, sampling_params, target_prompt_logprobs=None):
-            if target_prompt_logprobs is not None:
-                assert target_prompt_logprobs.data == [7, 8]  # the last row's only
-                assert target_prompt_logprobs.shape == [prompt.length - 1, 2]
-                assert target_prompt_logprobs.sparse_crow_indices == [0, 0, 2]
-            sequence = type("Sequence", (), {"tokens": [4, 5]})
-            fields = {"target_prompt_logprobs": pair(prompt.length), "sequences": [sequence]}
+        def sample(self, prompt, num_samples, sampling_params, target_prompt_logprobs):
+            assert target_prompt_logprobs.data == [7, 8]  # the last row's only
+            assert target_prompt_logprobs.shape == [prompt.length - 1, 2]
+            assert target_prompt_logprobs.sparse_crow_indices == [0, 0, 2]
+            fields = {"target_prompt_logprobs": pair(prompt.length)}
             return Future(type("Response", (), fields))
+
+        def get_base_model(self):
+            return self.model
 
     client, prompt = Client(), remote.Prompt(np.array([1, 2, 9], dtype=np.uint32), 7, 8)
     session = remote.TinkerSession(client)
@@ -426,10 +503,18 @@ def test_tinker_requests_match_the_sdk():
     assert client.data[0].loss_fn_inputs["weights"].to_numpy().tolist() == [0.0, 0.5]
     assert session.logits([prompt]) == [2.0]
 
+    class Service:
+        def create_sampling_client(self, **source):
+            assert source in ({"base_model": remote.MODEL}, {"model_path": "tinker://x"})
+            return Future(client)
+
     backend = object.__new__(remote.TinkerBackend)
-    backend._base = client
-    assert backend.base_logits([prompt]) == [2.0]
-    assert backend.base_answers([prompt]) == [[4, 5]]
+    backend._service, backend._samplers = Service(), {}
+    client.model = "thinkingmachines/Inkling-2-Mini"
+    with pytest.raises(remote.ModelError):
+        backend.logits([prompt], "tinker://x")
+    client.model = remote.MODEL
+    assert backend.logits([prompt]) == backend.logits([prompt], "tinker://x") == [2.0]
 
 
 # ------------------------------------------------------------------ evaluation

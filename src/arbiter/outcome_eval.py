@@ -236,7 +236,8 @@ def repo_folds(sample: pd.DataFrame) -> dict[str, int]:
 
 # --------------------------------------------------------------------------- the report
 
-BASE = "base"
+# The untrained model: asked the trained models' question, and the reader's prompt.
+BASE, BASE_READER = "base", "base_reader"
 # Too few repos with their own history, and that comparison is only descriptive.
 OWN_HISTORY_REPOS = 8
 
@@ -247,14 +248,22 @@ def repo_scores(scores: pd.DataFrame, names: Sequence[str]) -> list[RepoScores]:
     return [RepoScores(g["label"], g["weight"], {n: g[n] for n in names}) for _, g in groups]
 
 
-def report(scores: pd.DataFrame, others: Sequence[str], resamples: int = RESAMPLES) -> dict:
+def report(
+    scores: pd.DataFrame,
+    others: Sequence[str],
+    resamples: int = RESAMPLES,
+    *,
+    doublings: float = 2.0,
+) -> dict:
     """Return the plan's tables and outcome: pooled numbers only, never a repo.
 
-    ``scores`` has ``repo``, ``label``, ``weight`` and one column per score. ``BASE`` is the
-    untrained model's. The secondary curve is left out when its scores are missing.
+    ``scores`` has ``repo``, ``label``, ``weight`` and one column per score. The secondary
+    curve and ``BASE_READER`` are left out when their scores are missing. ``doublings`` is how
+    often the number of training repos doubles from 25% to 100%.
     """
     ours = ("outcome.", "stack.", "rows.")
-    names = [c for c in scores if c.startswith(ours)] + [BASE, *others]
+    bases = [b for b in (BASE, BASE_READER) if b in scores]
+    names = [c for c in scores if c.startswith(ours)] + [*bases, *others]
     repos = repo_scores(scores, names)
     c = captures(repos, names, resamples=resamples)
     only_repos = captures(repos, names, resamples=resamples, within=False)
@@ -275,8 +284,8 @@ def report(scores: pd.DataFrame, others: Sequence[str], resamples: int = RESAMPL
             }
             for p in om.PERCENTS
         }
-        # 25% to 100% is two doublings.
-        per_doubling = entry({n: v / 2 for n, v in rise.items()})
+        times = doublings if stage == "repos" else 2.0  # 25% to 100% of the rows
+        per_doubling = entry({n: v / times for n, v in rise.items()})
         return {"sizes": sizes, "gain_100_minus_25": entry(rise), "per_doubling": per_doubling}
 
     def stack_minus(other: str) -> dict[str, Any]:
@@ -288,7 +297,7 @@ def report(scores: pd.DataFrame, others: Sequence[str], resamples: int = RESAMPL
     main = curve("repos")
     gain = main["gain_100_minus_25"]
     trained_minus_base = {
-        str(p): entry(minus(mean_over_seeds(p), {BASE: 1.0})) for p in om.PERCENTS
+        b: {str(p): entry(minus(mean_over_seeds(p), {b: 1.0})) for p in om.PERCENTS} for b in bases
     }
     facts = {
         "gain": gain["points"],
@@ -302,13 +311,15 @@ def report(scores: pd.DataFrame, others: Sequence[str], resamples: int = RESAMPL
         "gain_by_seed": [c.point({trained(100, s): 1.0, trained(25, s): -1.0}) for s in om.SEEDS],
         "outcome": outcome(**facts),
         "outcome_under_the_issue_rule": outcome(**facts, issue_rule=True),
-        "attributed_to_outcome_training": trained_minus_base["100"]["ci95"][0] > 0,
+        "attributed_to_outcome_training": all(
+            v["100"]["ci95"][0] > 0 for v in trained_minus_base.values()
+        ),
         "rows": int(len(scores)),
         "positives": int(scores["label"].sum()),
         "repos": len(repos),
         "curve_by_repos": main,
         "existing_models": {n: entry({n: 1.0}) for n in others},
-        "base_model": entry({BASE: 1.0}),
+        "base_model": {b: entry({b: 1.0}) for b in bases},
         "trained_minus_base_model": trained_minus_base,
         "stack_minus_frontier_reader": stack_minus(FRONTIER),
         "stack_minus_rework_risk_0_2_0": stack_minus(STACKED_V2),
@@ -316,14 +327,14 @@ def report(scores: pd.DataFrame, others: Sequence[str], resamples: int = RESAMPL
     if any(n.startswith("rows.") for n in names):
         result["curve_by_rows"] = curve("rows")
     if "RISING" in (result["outcome"], result["outcome_under_the_issue_rule"]):
-        # Two doublings separate 25% from 100%. Draws without a gain never reach the reader.
+        # Draws without a gain never reach the reader.
         rise, gap = minus(full, mean_over_seeds(25)), minus({FRONTIER: 1.0}, full)
-        per_doubling = sum(v * c.draws[n] for n, v in rise.items()) / 2
+        per_doubling = sum(v * c.draws[n] for n, v in rise.items()) / doublings
         need = sum(v * c.draws[n] for n, v in gap.items())
-        doublings = np.where(per_doubling > 0, np.maximum(need, 0) / per_doubling, np.inf)
+        needed = np.where(per_doubling > 0, np.maximum(need, 0) / per_doubling, np.inf)
         result["doublings_to_frontier_reader"] = {
-            "estimate": max(c.point(gap), 0.0) / (gain["points"] / 2),
-            "ci95": [float(v) for v in np.percentile(doublings, [2.5, 97.5], method="nearest")],
+            "estimate": max(c.point(gap), 0.0) / (gain["points"] / doublings),
+            "ci95": [float(v) for v in np.percentile(needed, [2.5, 97.5], method="nearest")],
         }
     return result
 

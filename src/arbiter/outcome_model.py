@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,11 +35,13 @@ from src.arbiter.outcome_remote import append_jsonl, read_jsonl
 from src.arbiter.rework_dataset import DEFAULT_PROVENANCE_WEIGHTS, load_repo_rows, read_slice
 
 PRIVATE = "~/.hokusai-private/hok-3555"
+FOLDS = 3
 PERCENTS = (25, 50, 100)
 SEEDS = (0, 1, 2)
 # One training repo stops the training; it is neither the smallest nor the largest kind.
 VALIDATION_POSITIVES = (100, 1000)
 VALIDATION_ROWS = 256
+BASE_CAPPED, BASE_READER = "base-capped", "base-reader"
 OWN_HISTORY_POSITIVES = 50  # N: the fewest training positives a repo needs for item 7
 LABEL_WINDOW = pd.Timedelta(days=gate.PRIMARY_HORIZON)
 
@@ -93,12 +95,16 @@ def extra_rows(corpus_root: Path, slice_file: Path, like: pd.DataFrame) -> pd.Da
     return _without_bots(rows[rows["as_of"] <= like["as_of"].max()].reset_index(drop=True))
 
 
+def _fold_order(repos: Iterable[str]) -> list[str]:
+    return sorted(set(repos), key=lambda r: _hash("fold", r))
+
+
 def sample_rows(dev: pd.DataFrame, extra: pd.DataFrame | None = None) -> pd.DataFrame:
     """Return the experiment's rows: the development repos' first, then the training-only ones.
 
     ``weight`` makes a sampled negative stand for its repo's other negatives, as in
-    ``rework-risk/0.2.0``. ``position`` is the row's place in its source frame. ``fold``
-    numbers the development repos in hash order; it is -1 for a training-only repo.
+    ``rework-risk/0.2.0``. ``position`` is the row's place in its source frame. The
+    development repos are dealt into folds in hash order; a training-only repo has fold -1.
     """
     parts = []
     for rows in (dev, extra):
@@ -114,8 +120,7 @@ def sample_rows(dev: pd.DataFrame, extra: pd.DataFrame | None = None) -> pd.Data
             _hash("row", r, int(n)) for r, n in zip(out.repo, out.pr_number, strict=True)
         ]
         parts.append(out.sort_values("_key").drop(columns="_key"))
-    ordered = sorted(set(dev["repo"]), key=lambda r: _hash("fold", r))
-    folds = {repo: i for i, repo in enumerate(ordered)}
+    folds = {repo: i % FOLDS for i, repo in enumerate(_fold_order(dev["repo"]))}
     sample = pd.concat(parts, ignore_index=True)
     return sample.assign(fold=sample["repo"].map(folds).fillna(-1).astype(int))
 
@@ -132,27 +137,25 @@ class Run:
     """One model to train and score, as row numbers of the sample.
 
     ``stage`` is ``repos`` (the main curve), ``base`` (the untrained model), ``own`` (a
-    repo's own history) or ``rows`` (the secondary curve).
+    repo's own history) or ``rows`` (the secondary curve). The last two are deferred.
     """
 
     name: str
     stage: str
     score: np.ndarray
-    fold: int = -1
     percent: int = 100
     seed: int = 0
-    prompt_set: str = "question"
     train: np.ndarray = field(default_factory=_empty)
     validate: np.ndarray = field(default_factory=_empty)
 
 
-def own_history(sample: pd.DataFrame, fold: int) -> tuple[np.ndarray, np.ndarray] | None:
+def own_history(sample: pd.DataFrame, repo: str) -> tuple[np.ndarray, np.ndarray] | None:
     """Return a repo's earlier rows to train on and its later rows to score, or None.
 
     The repo is cut where half of its positives have merged. An earlier row counts only
     if its 30 days had passed by then. None means too few earlier positives.
     """
-    rows = sample[sample["fold"] == fold]
+    rows = sample[sample["repo"] == repo]
     cut = rows.loc[rows["label"] == 1, "as_of"].median()
     earlier = rows[rows["as_of"] + LABEL_WINDOW <= cut].sort_values("as_of", kind="stable")
     if earlier["label"].sum() < OWN_HISTORY_POSITIVES:
@@ -176,19 +179,18 @@ def all_runs(sample: pd.DataFrame) -> list[Run]:
     folds = range(sample["fold"].max() + 1)
     held = {f: np.flatnonzero(sample["fold"] == f) for f in folds}
     scored = np.flatnonzero(sample["fold"] >= 0)
-    runs = [
-        Run("base-question", "base", scored),
-        Run("base-reader", "base", scored, prompt_set="reader"),
-    ]
+    # The names differ from the first bundle's, whose prompts were not capped. Only its
+    # finished ``base-reader`` answers, to the llm-snap/0.1.0 prompt, are still used.
+    runs = [Run(BASE_CAPPED, "base", scored), Run(BASE_READER, "base", scored)]
     later = []
     for seed in SEEDS:
         for fold in folds:
             validate, repos = _pool(sample, fold, seed)
-            at = {"fold": fold, "seed": seed, "validate": validate, "score": held[fold]}
+            at = {"seed": seed, "validate": validate, "score": held[fold]}
             for percent in PERCENTS:
                 chosen = repos[: len(repos) * percent // 100]
                 train = np.flatnonzero(sample["repo"].isin(chosen))
-                name = f"repos-f{fold:02d}-p{percent:03d}-s{seed}"
+                name = f"fold{fold}-p{percent:03d}-s{seed}"
                 runs.append(Run(name, "repos", percent=percent, train=train, **at))
             # The last training set holds every training repo: now take shares of its rows.
             keys = [
@@ -197,17 +199,17 @@ def all_runs(sample: pd.DataFrame) -> list[Run]:
             by_hash = train[np.argsort(keys)]
             for percent in PERCENTS[:-1]:
                 part = by_hash[: len(by_hash) * percent // 100]
-                name = f"rows-f{fold:02d}-p{percent:03d}-s{seed}"
+                name = f"rows{fold}-p{percent:03d}-s{seed}"
                 later.append(Run(name, "rows", percent=percent, train=part, **at))
     for seed in SEEDS:
-        for fold in folds:
-            split = own_history(sample, fold)
+        for i, repo in enumerate(_fold_order(sample.loc[scored, "repo"])):
+            split = own_history(sample, repo)
             if split is not None:
                 earlier, score = split
                 cut = len(earlier) * 4 // 5  # the latest fifth decides when to stop
-                name = f"own-f{fold:02d}-s{seed}"
+                name = f"own{i:02d}-s{seed}"
                 parts = {"train": earlier[:cut], "validate": earlier[cut:][-VALIDATION_ROWS:]}
-                runs.append(Run(name, "own", score, fold, seed=seed, **parts))
+                runs.append(Run(name, "own", score, seed=seed, **parts))
     return runs + later
 
 

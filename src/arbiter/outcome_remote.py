@@ -14,13 +14,16 @@ The bundle holds token ids of redacted public-repo PR text, labels and weights. 
 no repo names and no PR numbers: a row's id is a salted hash, and the salt stays home.
 
 Only the free model ID runs. The server's own name for the model is checked before any
-text is sent. Transient errors are retried; billing, model, cap and unknown errors stop
-the run. Nothing written here holds PR text, and errors are recorded by type only.
+text is sent. The free tier pauses for an hour or more at a time. That is waited out, and
+a run that loses its session continues from its last checkpoint. Billing, model, cap and
+unknown errors stop the run. Nothing written here holds PR text, and errors are recorded
+by type only.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import json
 import math
@@ -29,7 +32,7 @@ import sys
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol
@@ -49,11 +52,12 @@ LEARNING_RATE = 2e-4  # falls linearly to 0 over the run's most steps
 MAX_PASSES = 1  # no example is trained on more often than this
 CHECKS = 4  # validation checks, evenly spaced over a run's most steps
 PATIENCE = 2  # checks in a row without a better loss before training stops
-ANSWER_TOKENS = 600  # room for the untrained model's 15 answers
+SAVE_EVERY = 25  # steps between checkpoints: about what one unthrottled window allows
 SCORE_ROWS = 8 * BATCH  # scored at once, as overlapping requests of BATCH rows
 IN_FLIGHT = 2  # steps submitted ahead, so that none misses a server clock cycle
 STATE_TTL = 7 * 24 * 3600
 MAX_WAIT = 1800.0
+MAX_LOST = 3  # errors in a row, without progress, that a lost session may explain
 
 
 class ModelError(Exception):
@@ -151,24 +155,19 @@ class Bundle:
         self.labels = np.load(folder / "labels.npy")
         self.weights = np.load(folder / "weights.npy")
         self.indices = np.load(folder / "indices.npy", mmap_mode="r")
-        self._sets = {
-            name: (
-                np.load(folder / f"{name}.tokens.npy", mmap_mode="r"),
-                np.load(folder / f"{name}.starts.npy"),
-                np.load(folder / f"{name}.shared.npy"),
-            )
-            for name in self.manifest["prompt_sets"]
-        }
+        self._tokens = np.load(folder / "question.tokens.npy", mmap_mode="r")
+        self._starts = np.load(folder / "question.starts.npy")
+        self._shared = np.load(folder / "question.shared.npy")
 
     def part(self, run: Mapping[str, Any], name: str) -> np.ndarray:
         """Return the rows a run trains on, validates on or scores."""
         start, end = run[name]
         return np.array(self.indices[start:end])
 
-    def prompt(self, row: int, prompt_set: str = "question") -> Prompt:
-        tokens, starts, shared = self._sets[prompt_set]
-        body = tokens[starts[row] : starts[row + 1]]
-        return Prompt(np.concatenate([shared, body]), self.manifest["yes"], self.manifest["no"])
+    def prompt(self, row: int) -> Prompt:
+        body = self._tokens[self._starts[row] : self._starts[row + 1]]
+        tokens = np.concatenate([self._shared, body])
+        return Prompt(tokens, self.manifest["yes"], self.manifest["no"])
 
 
 # --------------------------------------------------------------------------- the service
@@ -186,6 +185,9 @@ class Session(Protocol):
     def save(self, name: str) -> str:
         """Save weights and optimizer state, and return where."""
 
+    def save_sampler(self, name: str) -> str:
+        """Save weights to score with, and return where."""
+
 
 class Backend(Protocol):
     """The training service."""
@@ -196,9 +198,7 @@ class Backend(Protocol):
 
     def delete(self, state: str) -> None: ...
 
-    def base_logits(self, prompts: Sequence[Prompt]) -> list[float]: ...
-
-    def base_answers(self, prompts: Sequence[Prompt]) -> list[list[int]]: ...
+    def logits(self, prompts: Sequence[Prompt], sampler: str | None = None) -> list[float]: ...
 
     def close(self) -> None: ...
 
@@ -271,6 +271,9 @@ class TinkerSession:
     def save(self, name: str) -> str:
         return self._client.save_state(name, ttl_seconds=STATE_TTL, overwrite=True).result().path
 
+    def save_sampler(self, name: str) -> str:
+        return self._client.save_weights_for_sampler(name, ttl_seconds=STATE_TTL).result().path
+
 
 class TinkerBackend:
     """One session on Tinker's free model. The key comes from ``TINKER_API_KEY`` only.
@@ -285,7 +288,7 @@ class TinkerBackend:
 
         self._key = os.environ[KEY_VARIABLE]
         self._service = tinker.ServiceClient(api_key=self._key)
-        self._base: Any = None
+        self._samplers: dict[str | None, Any] = {}
 
     def _session(self, client: Any) -> TinkerSession:
         check_model(client.get_info().model_data.model_name)
@@ -310,29 +313,17 @@ class TinkerBackend:
         client.delete_checkpoint_from_tinker_path(state).result()
 
     def close(self) -> None:
-        self._service.close("success").result()
+        self._service.close("success").result(timeout=60)
 
-    def _sample(self, prompts: Sequence[Prompt], max_tokens: int, **options: Any) -> list[Any]:
-        """Ask the model as published about every prompt at once."""
+    def logits(self, prompts: Sequence[Prompt], sampler: str | None = None) -> list[float]:
+        """Score prompts with saved weights, or with the model as published."""
         import tinker
 
-        if self._base is None:
-            client = self._service.create_sampling_client(base_model=MODEL).result()
+        if sampler not in self._samplers:
+            source = {"base_model": MODEL} if sampler is None else {"model_path": sampler}
+            client = self._service.create_sampling_client(**source).result()
             check_model(client.get_base_model())
-            self._base = client
-        asked = [
-            self._base.sample(
-                prompt=tinker.ModelInput.from_ints(p.tokens.tolist()),
-                num_samples=1,
-                sampling_params=tinker.SamplingParams(max_tokens=max_tokens, temperature=0.0),
-                **{name: make(p) for name, make in options.items()},
-            )
-            for p in prompts
-        ]
-        return [future.result() for future in asked]
-
-    def base_logits(self, prompts: Sequence[Prompt]) -> list[float]:
-        import tinker
+            self._samplers[sampler] = client
 
         def answer_tokens(prompt: Prompt) -> Any:
             # Row i scores prompt position i + 1. Only the last row is stored.
@@ -345,13 +336,18 @@ class TinkerBackend:
                 sparse_col_indices=[0, 1],
             )
 
-        found = self._sample(prompts, 1, target_prompt_logprobs=answer_tokens)
-        pairs = [r.target_prompt_logprobs.data[-2:] for r in found]  # sparse or dense
+        asked = [
+            self._samplers[sampler].sample(
+                prompt=tinker.ModelInput.from_ints(p.tokens.tolist()),
+                num_samples=1,
+                sampling_params=tinker.SamplingParams(max_tokens=1, temperature=0.0),
+                target_prompt_logprobs=answer_tokens(p),
+            )
+            for p in prompts
+        ]
+        # The tensor comes back sparse or dense; its last two values are the last row's.
+        pairs = [future.result().target_prompt_logprobs.data[-2:] for future in asked]
         return [float(yes - no) for yes, no in pairs]
-
-    def base_answers(self, prompts: Sequence[Prompt]) -> list[list[int]]:
-        found = self._sample(prompts, ANSWER_TOKENS)
-        return [list(r.sequences[0].tokens) for r in found]
 
 
 def check_model(served: str) -> None:
@@ -383,15 +379,36 @@ def count_pauses() -> dict[str, int]:
     return counts
 
 
+def http_status(error: BaseException | None) -> int | None:
+    """Return an error's HTTP status. The SDK hides some behind a ValueError's cause."""
+    while error is not None:
+        status = getattr(error, "status_code", None)
+        if status is not None:
+            return int(status)
+        error = error.__cause__
+    return None
+
+
 def is_transient(error: Exception) -> bool:
-    """Return whether the same request may succeed later. Unknown errors stop the run."""
-    status = getattr(error, "status_code", None)
-    if status is not None:
-        return status in (408, 409, 429) or status >= 500
+    """Return whether the same run may succeed later, however often that takes.
+
+    After 120 minutes without progress the SDK gives up on a request with an
+    APIConnectionError; a request that expired meanwhile is a RetryableException (410).
+    """
+    status = http_status(error)
+    if status is not None and status > 0:
+        return status in (408, 409, 410, 429) or status >= 500
     if type(error).__name__ == "RequestFailedError":
         return str(getattr(error, "category", "")).lower() != "user"
     names = {c.__name__ for c in type(error).__mro__}
-    return bool(names & {"APIConnectionError", "ConnectionError", "TimeoutError"})
+    return bool(
+        names & {"APIConnectionError", "ConnectionError", "TimeoutError", "RetryableException"}
+    )
+
+
+def may_be_lost_session(error: Exception) -> bool:
+    """Return whether the server may have dropped the session, which a new one would cure."""
+    return http_status(error) in (400, 404) or type(error).__name__ == "RequestFailedError"
 
 
 # --------------------------------------------------------------------------- one run
@@ -429,22 +446,36 @@ class Runner:
         if self.done(run):
             return
         started = time.monotonic()
-        backend = self.connect()
-        try:
-            if run["stage"] == "base":
-                reader = run["prompt_set"] == "reader"
-                call = backend.base_answers if reader else backend.base_logits
-                self._score(run, call, train=False)
-            else:
+        best = None
+        if run["stage"] != "base":
+            # Its session ends before the scoring starts, so a run never holds two clients.
+            with self._session() as backend:
                 best = self.train(run, backend)
-                self._score(run, backend.resume(best).logits, train=True)
+        with self._session() as backend:
+            self._score(run, lambda prompts: backend.logits(prompts, best))
             seconds = round(time.monotonic() - started)
             append_jsonl(self.log(run), [{"done": True, "seconds": seconds}])
-            for record in read_jsonl(self.log(run)):
-                if "state" in record:
-                    quietly(backend.delete, record["state"])
+            for path in self._saved(run):
+                quietly(backend.delete, path)
+
+    @contextlib.contextmanager
+    def _session(self) -> Iterator[Backend]:
+        backend = self.connect()
+        try:
+            yield backend
         finally:
             quietly(backend.close)
+
+    def _saved(self, run: Mapping[str, Any]) -> list[str]:
+        """Return the checkpoints a run still needs: its last state and its best weights."""
+        records = read_jsonl(self.log(run))
+        kept = {k: r[k] for r in records for k in ("state", "sampler") if k in r}
+        return list(kept.values())
+
+    def progress(self, run: Mapping[str, Any]) -> int:
+        """Return a number that grows with every checkpoint and every scored batch."""
+        scores = self.out / f"scores-{run['name']}.jsonl"
+        return sum("state" in r for r in read_jsonl(self.log(run))) + len(read_jsonl(scores))
 
     def _ask(self, call: Callable, prompts: list[Prompt], *, train: bool) -> list[Any]:
         if self.stop.is_set():
@@ -453,20 +484,20 @@ class Runner:
         self.ledger.charge(MODEL, **{"train" if train else "prefill": size})
         return call(prompts)
 
-    def _score(self, run: Mapping[str, Any], call: Callable, *, train: bool) -> None:
+    def _score(self, run: Mapping[str, Any], call: Callable) -> None:
         out = self.out / f"scores-{run['name']}.jsonl"
         done = {r["id"] for r in read_jsonl(out)}
         todo = [i for i in self.bundle.part(run, "score") if str(self.bundle.ids[i]) not in done]
         for start in range(0, len(todo), SCORE_ROWS):
             rows = todo[start : start + SCORE_ROWS]
-            prompts = [self.bundle.prompt(i, run["prompt_set"]) for i in rows]
-            answers = self._ask(call, prompts, train=train)
+            prompts = [self.bundle.prompt(i) for i in rows]
+            answers = self._ask(call, prompts, train=False)
             ids = [str(self.bundle.ids[i]) for i in rows]
             records = [{"id": i, "answer": a} for i, a in zip(ids, answers, strict=True)]
             append_jsonl(out, records)
 
     def train(self, run: Mapping[str, Any], backend: Backend) -> str:
-        """Train until validation stops improving. Returns the best checkpoint."""
+        """Train until validation stops improving. Returns the weights with the best loss."""
         rows, held = self.bundle.part(run, "train"), self.bundle.part(run, "validate")
         labels = self.bundle.labels
         weights = self.bundle.weights / self.bundle.weights[rows].mean()
@@ -476,6 +507,7 @@ class Runner:
         )
         checks = {max(1, round(steps * (i + 1) / CHECKS)) for i in range(CHECKS)}
         past = [r for r in read_jsonl(self.log(run)) if "state" in r]
+        losses = [r["validation"] for r in past if "validation" in r]
         step = past[-1]["step"] if past else 0
         session = None
         waiting: deque[tuple[int, float, Callable[[], float]]] = deque()
@@ -484,7 +516,7 @@ class Runner:
             number, weight, wait = waiting.popleft()
             append_jsonl(self.log(run), [{"trained": number, "loss": wait() / weight}])
 
-        while step < steps and not stops_early([r["validation"] for r in past]):
+        while step < steps and not stops_early(losses):
             if self.stop.is_set():
                 raise StoppedError
             if session is None:
@@ -495,19 +527,32 @@ class Runner:
             lr = LEARNING_RATE * (1 - step / steps)
             waiting.append((step, sum(w for _, _, w in batch), session.step(batch, lr)))
             step += 1
-            while waiting and (step in checks or len(waiting) >= IN_FLIGHT):
+            save = step in checks or step % SAVE_EVERY == 0
+            while waiting and (save or len(waiting) >= IN_FLIGHT):
                 collect()
-            if step not in checks:
+            if not save:
                 continue
-            logits: list[float] = []
-            for start in range(0, len(held), SCORE_ROWS):
-                prompts = [self.bundle.prompt(i) for i in held[start : start + SCORE_ROWS]]
-                logits += self._ask(session.logits, prompts, train=True)
-            loss = validation_loss(logits, labels[held], weights[held])
-            record = {"step": step, "validation": loss, "state": session.save(f"step-{step}")}
+            record: dict[str, Any] = {"step": step}
+            if step in checks:
+                loss = self._validate(session, held, weights)
+                record["validation"] = loss
+                if not losses or loss < min(losses):
+                    record["sampler"] = session.save_sampler(f"best-{step}")
+                losses.append(loss)
+            record["state"] = session.save(f"step-{step}")
+            replaced = set(self._saved(run))
             append_jsonl(self.log(run), [record])
             past.append(record)
-        return min(past, key=lambda r: r["validation"])["state"]
+            for path in replaced - set(self._saved(run)):
+                quietly(backend.delete, path)
+        return [r["sampler"] for r in past if "sampler" in r][-1]
+
+    def _validate(self, session: Session, held: np.ndarray, weights: np.ndarray) -> float:
+        logits: list[float] = []
+        for start in range(0, len(held), SCORE_ROWS):
+            prompts = [self.bundle.prompt(i) for i in held[start : start + SCORE_ROWS]]
+            logits += self._ask(session.logits, prompts, train=True)
+        return validation_loss(logits, self.bundle.labels[held], weights[held])
 
 
 def quietly(clean_up: Callable, *args: Any) -> None:
@@ -556,7 +601,8 @@ def train_all(
             write_status(runner.out, runs, sum(runner.done(r) for r in runs), last[0])
 
     def work(run: Mapping[str, Any]) -> None:
-        failures = 0
+        failures = lost = 0
+        before = runner.progress(run)
         while not runner.stop.is_set():
             try:
                 runner.execute(run)
@@ -566,7 +612,13 @@ def train_all(
                 return
             except Exception as error:  # noqa: BLE001 - sorted into retry or stop
                 name = type(error).__name__
+                now = runner.progress(run)
+                if now > before:
+                    failures = lost = 0
+                before = now
                 if not is_transient(error):
+                    lost += 1 if may_be_lost_session(error) else MAX_LOST
+                if lost >= MAX_LOST:
                     fatal.append(name)
                     runner.stop.set()
                     status(f"{name} (stopped)")
@@ -584,7 +636,7 @@ def train_all(
 def smoke(runner: Runner, steps: int = 8) -> dict[str, Any]:
     """Time a few training steps, and scoring on made-up prompts. No PR is scored.
 
-    An untrained session and the published model should agree on the made-up prompts.
+    The training client and the sampling client should agree on the made-up prompts.
     That checks the two ways of scoring against each other.
     """
     bundle = runner.bundle
@@ -593,8 +645,9 @@ def smoke(runner: Runner, steps: int = 8) -> dict[str, Any]:
     rng = np.random.default_rng(0)
     question = np.array(bundle.manifest["empty_question"])
     yes, no = bundle.manifest["yes"], bundle.manifest["no"]
+    length = 4000 - len(question)
     made_up = [
-        Prompt(np.concatenate([rng.integers(1000, 150_000, 4000), question]), yes, no)
+        Prompt(np.concatenate([rng.integers(1000, 150_000, length), question]), yes, no)
         for _ in range(SCORE_ROWS)
     ]
     size = sum(len(p.tokens) for p in made_up)
@@ -605,36 +658,35 @@ def smoke(runner: Runner, steps: int = 8) -> dict[str, Any]:
         return value, max(time.monotonic() - started, 1e-9)
 
     pauses = count_pauses()
-    backend = runner.connect()
-    session = backend.start(0)
-    new, forward = timed(lambda: runner._ask(session.logits, made_up, train=True))
-    base, sampled = timed(lambda: runner._ask(backend.base_logits, made_up, train=False))
-
     tokens = 0
     losses = []
-    started = time.monotonic()
-    for step in range(len(rows) // BATCH):
-        part = rows[step * BATCH : (step + 1) * BATCH]
-        batch = [(bundle.prompt(i), int(bundle.labels[i]), 1.0) for i in part]
-        count = sum(len(p.tokens) for p, _, _ in batch)
-        runner.ledger.charge(MODEL, train=count)
-        tokens += count
-        losses.append(round(session.step(batch, LEARNING_RATE)() / BATCH, 4))
-    train_rate = tokens / max(time.monotonic() - started, 1e-9)
-    state = session.save("smoke")
-    backend.resume(state)
-    quietly(backend.delete, state)
-    quietly(backend.close)
-    rates = {"train": train_rate, "score": size / forward, "base": size / sampled}
+    with runner._session() as backend:
+        session = backend.start(0)
+        started = time.monotonic()
+        for step in range(len(rows) // BATCH):
+            part = rows[step * BATCH : (step + 1) * BATCH]
+            batch = [(bundle.prompt(i), int(bundle.labels[i]), 1.0) for i in part]
+            count = sum(len(p.tokens) for p, _, _ in batch)
+            runner.ledger.charge(MODEL, train=count)
+            tokens += count
+            losses.append(round(session.step(batch, LEARNING_RATE)() / BATCH, 4))
+        train_rate = tokens / max(time.monotonic() - started, 1e-9)
+        by_trainer, forward = timed(lambda: runner._ask(session.logits, made_up, train=True))
+        state, sampler = session.save("smoke"), session.save_sampler("smoke")
+    with runner._session() as backend:
+        by_sampler, sampled = timed(
+            lambda: runner._ask(lambda p: backend.logits(p, sampler), made_up, train=False)
+        )
+        backend.resume(state)
+        for path in (state, sampler):
+            quietly(backend.delete, path)
+    difference = float(np.abs(np.subtract(by_trainer, by_sampler)).max())
+    rates = {"train": train_rate, "validate": size / forward, "score": size / sampled}
     return {
         "tokens_per_second": {k: round(v) for k, v in rates.items()},
-        "largest_difference_between_scorers": round(float(np.abs(np.subtract(new, base)).max()), 3),
+        "largest_difference_between_scorers": round(difference, 3),
         "loss_by_step": losses,
         "queue_states": dict(pauses),
-        "most_hours_by_stage": {
-            stage: round(sum(n / rates[kind] for kind, n in tokens_by_kind.items()) / 3600, 1)
-            for stage, tokens_by_kind in bundle.manifest["stage_tokens"].items()
-        },
     }
 
 
