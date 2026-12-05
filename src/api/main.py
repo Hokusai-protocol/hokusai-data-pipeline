@@ -131,6 +131,7 @@ from src.api.endpoints.model_registry_entries import MODEL_CONFIGS
 from src.api.middleware.scanner_filter import ScannerFilterMiddleware
 from src.api.middleware.validation_logging import validation_422_exception_handler
 from src.api.routes import (
+    arbiter_reports,
     benchmarks,
     dataset_arrivals,
     dspy,
@@ -232,6 +233,7 @@ app.include_router(governance.router)
 app.include_router(benchmarks.router)
 app.include_router(evaluation_schedule.router)
 app.include_router(outcomes.router)
+app.include_router(arbiter_reports.router)
 app.include_router(dataset_arrivals.router)
 app.include_router(model_serving.router, tags=["model-serving"])  # Model 21 serving endpoint
 app.include_router(contributions.router)

@@ -17,9 +17,10 @@ interval (cheaper minus frontier) is above −8 points.
 | `claude-haiku-5-5` | 25.5% | 39.4% | −13.9 pp (−20.3 to −3.5) | **Not adoptable** |
 | GLM 5.3 Flash | 30.0% | 39.4% | −9.4 pp (−16.2 to −0.5) | **Not adoptable** |
 | Kimi K3.1 Pro | not evaluated | | | **No verdict**: stopped at the spend cap after a 100-row pilot |
+| DeepSeek V4.1 Flash 1017 (Sail, 4-bit) | 28.7% | 39.4% | −10.7 pp (−17.2 to −2.1) | **Not adoptable** |
 
-Haiku and GLM each fail both parts of the rule. Each is lower than the frontier
-reader in 11 of 12 repos.
+Haiku, GLM and DeepSeek each fail both parts of the rule. Each is lower than
+the frontier reader in 11 of 12 repos.
 
 ## Haiku 5.5
 
@@ -117,11 +118,175 @@ A 100-row pilot, 1.25 USD:
 - 0.0125 USD a PR. About 90% of that is reasoning output: 1,274 output tokens a
   row, 1,148 of them reasoning.
 - Median latency 44 s, 90th percentile 90 s.
-- All 12,362 rows would cost about 155 USD. With Haiku that passes the 100 USD
+- All 12,362 rows would cost at least 155 USD (the pilot was nearly all
+  negatives, which cost less; see the DeepSeek section). With Haiku that passes the 100 USD
   cap, so the full run was not started and there is no quality number.
 
 At 0.0125 USD a PR, Kimi through this route would save 20% against the frontier
 reader through batches (0.016) and 60% against its list price (0.031).
+
+## DeepSeek V4.1 Flash 1017
+
+**Not adoptable, and no better than GLM.** All 12,362 rows ran on Sail
+Research's US endpoint (`sail-research/fp4/us`, a 4-bit version, zero data
+retention), chosen after the Particle AI pilot below projected over the cap.
+
+| Macro top-decile capture, 3,844 held-out rows | DeepSeek | Frontier | DeepSeek minus frontier |
+| --- | --- | --- | --- |
+| Stacked | 28.7% | 39.4% | −10.7 pp (−17.2 to −2.1) |
+| Stated probability | 27.3% | 37.4% | −10.1 pp (−17.6 to −3.0) |
+
+- **Against GLM:** 28.7% against 30.0% stacked, −1.3 pp (−7.6 to +5.3). Level.
+- **Cut-off answers.** 962 of 12,362 rows (7.8%) have no usable answer, 956 of
+  them stopped at the 16,000-token limit. Among held-out rows that is 11.7% of
+  positives and 3.2% of negatives. They got the fixed fallback.
+- **The cut-offs do not explain the result.** On the 3,574 held-out rows
+  DeepSeek did answer, it has 29.9%, GLM 32.3% and the frontier reader 39.9%.
+  This check was added after the result was seen; it does not decide.
+- **Calibration, stacked:** Brier 0.0163 and ECE 0.0116, against 0.0160 and
+  0.0096. Mean stated probability 6.5% against a true rate of 1.8%.
+- **Cost:** 14.94 USD. 0.0009 USD for a PR that held up and 0.0015 for a
+  positive, so about twice GLM's price.
+- **Latency:** median 43 s, 90th percentile 138 s, with up to 96 requests at once.
+- **Memory.** The model may have seen these outcomes, and still scored low. No
+  held-out row is after its cutoff bound, so there is no after-cutoff figure.
+
+### Particle AI pilot
+
+The 100-row pilot cost **$0.4207**, or **$0.00421 per PR**. All 100 answers
+parsed, with zero unparseable or cut-off responses. Median latency was
+16.61 s and the 90th percentile was 46.34 s. Output averaged 4,429 tokens
+per request, including 4,265 reasoning tokens. Every response reported
+Particle AI as the provider.
+
+**The pilot was not a random part of the sample.** It took rows in the hash
+order that also selects the negatives, so negatives came first: 97 of the 100
+were PRs that held up, against 52% of the full sample. Three positives are too
+few to measure ranking. The $0.00421 is close to the price of an ordinary PR,
+but it understates the sample, where positives cost more.
+
+The harness projected **$52.04** for all 12,362 rows. Corrected for the mix
+(positives cost 1.39 times a negative for GLM), it is about **$61**. Either
+figure exceeds both the $15 threshold for automatic continuation and the $20
+model cap. The experiment on this endpoint stopped after the pilot, so there is
+no quality number for it.
+
+DeepSeek released the MIT-licensed 763B-parameter checkpoint on October 17,
+2026. The model card links the original V4.1 Flash technical report. Its
+pre-training section describes adding recent open-source repositories and
+commits. DeepSeek gives no overall training cutoff for the 1017 checkpoint.
+The evaluation uses October 17 as a conservative upper bound. A third-party
+financial-knowledge benchmark estimates June 2026 for reliable knowledge and
+detects some knowledge into August. That estimate does not date the training
+code. [Release](https://api-docs.deepseek.com/news/news261017/) ·
+[Model card](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017) ·
+[Technical report](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/blob/main/DeepSeek_V41_Tech_Report.pdf) ·
+[FinCutBench](https://arxiv.org/abs/2611.11588)
+
+**Memory check.** DeepSeek may have seen these PRs and their outcomes. There
+are no after-cutoff rows under the conservative bound. A good score cannot
+be trusted without a second test on PRs merged after October 17, with full
+30-day outcome follow-up. That test would need a fresh holdout, merge-time
+inputs, the same sampling and weighting rules, frozen scoring settings, and
+paired frontier scores.
+
+**Pilot route.** Particle AI US standard (`particle-ai/us`) advertises structured
+outputs, `response_format`, `max_tokens`, and reasoning controls. Its standard
+synchronous policy provides zero data retention and requires opt-in before
+using content for training. No endpoint in the snapshot advertises FP16,
+BF16, or FP32. OpenRouter lists Particle's weight precision as unknown,
+so this route cannot establish full-precision performance. The request pins
+that endpoint, disables fallback, requires supported parameters, and requests
+ZDR and denied data collection. The reader sends `high`, the native effort
+DeepSeek maps the frontier's `medium` to. The standard route costs $0.05 input,
+$0.90 output, and $0.003 cached input per million tokens at the snapshot.
+[Particle terms](https://particle.ai/terms/) ·
+[DeepSeek effort mapping](https://api-docs.deepseek.com/guides/thinking_mode/) ·
+[OpenRouter routing](https://openrouter.ai/docs/guides/routing/provider-selection)
+
+**Hosted tuning.** Fireworks lists LoRA fine-tuning and deployment for this
+checkpoint. Its Serverless Training API lists $0.60 prefill, $0.12 cached
+prefill, $3.60 sampled, and $4.98 trained per million tokens at 256K context.
+Fireworks lists base serverless inference at $0.30 input / $0.006 cached
+input / $1.20 output per million tokens. It publishes no separate serverless
+adapter rate for this checkpoint. Dedicated adapter serving is billed by
+GPU-second at the chosen deployment's GPU rates (from $8 per GPU-hour). Other public offerings
+reviewed did not establish checkpoint-specific tuning or adapter prices.
+[Fireworks model support](https://fireworks.ai/models/deepseek-ai/deepseek-v4p1-flash-1017) ·
+[Fireworks pricing](https://fireworks.ai/pricing)
+
+### OpenRouter provider snapshot
+
+December 3, 2026. The snapshot covers 56 endpoints across 43 providers.
+Prices are USD per million tokens for input, output, and
+cached input. ZDR and safety-retention eligibility come from the OpenRouter
+endpoint registry. For routes outside that registry, the table uses OpenRouter's
+provider-level retention label where available. The training column is also
+provider-level. An endpoint's ZDR designation can be more restrictive than
+the provider's general policy. Provider names link to the registered privacy
+policies. OpenRouter's own policy covers handling at the router.
+[OpenRouter privacy policy](https://openrouter.ai/privacy/) · [Model endpoints](https://openrouter.ai/api/v1/models/deepseek/deepseek-v4.1-flash-1017/endpoints) ·
+[ZDR endpoints](https://openrouter.ai/api/v1/endpoints/zdr) ·
+[Provider registry](https://openrouter.ai/providers)
+
+| Provider | Endpoint | Quantization | Input / output / cached | Data retention | Trains |
+| --- | --- | --- | --- | --- | --- |
+| [Sail Research](https://www.sailresearch.com/privacy) | `sail-research/fp4/us` | fp4 | 0.02 / 0.2 / 0.001 | ZDR | No |
+| [Sail Research](https://www.sailresearch.com/privacy) | `sail-research/fp4` | fp4 | 0.02 / 0.2 / 0.001 | ZDR | No |
+| [Wafer](https://www.wafer.ai/privacy-policy) | `wafer/us` | mxfp4 | 0.036 / 0.5 / 0.01 | ZDR | No |
+| [Particle AI](https://particle.ai/privacy/) | `particle-ai/us/flex` | unknown | 0.04 / 0.75 / 0.003 | ZDR | No |
+| Ambient | `ambient/fp4` | fp4 | 0.045 / 0.25 / 0.0025 | Retains prompts | No |
+| [Particle AI](https://particle.ai/privacy/) | `particle-ai/us` | unknown | 0.05 / 0.9 / 0.003 | ZDR | No |
+| [Tenstorrent](https://tenstorrent.com/privacy) | `tenstorrent/fp8` | fp8 | 0.054 / 0.3 / 0.0024 | ZDR | No |
+| [Morph](https://morphllm.com/privacy) | `morph/fp8` | fp8 | 0.059 / 0.52 / 0.005 | ZDR | No |
+| [Pearl Research](https://pearlresearch.ai/legal/privacy) | `pearl-research/fp4` | fp4 | 0.06 / 0.3 / 0.003 | ZDR | No |
+| [Wafer](https://www.wafer.ai/privacy-policy) | `wafer/mxfp4` | mxfp4 | 0.066 / 0.5 / 0.0065 | ZDR | No |
+| [Pareto Inference](https://paretoinference.com/privacy) | `pareto-inference/fp8` | fp8 | 0.075 / 0.3 / 0.0015 | ZDR | No |
+| [Cloudflare](https://developers.cloudflare.com/workers-ai/privacy) | `cloudflare` | unknown | 0.075 / 0.3 / 0.003 | ZDR | No |
+| [DeepInfra](https://deepinfra.com/privacy) | `deepinfra/fp8/flex` | fp8 | 0.0784 / 0.2352 / 0.002352 | ZDR | No |
+| [InferenceNet](https://inference.net/privacy-policy) | `inference-net/us` | fp8 | 0.08 / 0.635 / 0.008 | ZDR | No |
+| [InferenceNet](https://inference.net/privacy-policy) | `inference-net/fp8` | fp8 | 0.08 / 0.635 / 0.008 | ZDR | No |
+| [StreamLake](https://www.streamlake.ai/document/DOC/mgkci47q13qr66h9i54) | `streamlake/fp8` | fp8 | 0.09 / 0.36 / 0.0018 | Retains prompts | No |
+| [DeepInfra](https://deepinfra.com/privacy) | `deepinfra/fp8` | fp8 | 0.098 / 0.294 / 0.00294 | ZDR | No |
+| [ModelRun](https://www.modular.com/legal/privacy) | `modelrun/fp4` | fp4 | 0.1 / 0.5 / 0.003 | ZDR | Unverified |
+| [Reka](https://reka.ai/legal/privacy-policy) | `reka` | unknown | 0.1 / 0.5 / 0.003 | ZDR | Unverified |
+| [Cohere](https://cohere.com/privacy) | `cohere/fp8` | fp8 | 0.115 / 0.4 / 0.0025 | ZDR | No |
+| [River](https://river.ai/privacy-policy) | `river` | unknown | 0.12 / 0.48 / 0.0024 | ZDR | No |
+| [Relace](https://relace.ai/legal/privacy-policy) | `relace/fp4` | fp4 | 0.12 / 0.5 / 0.003 | ZDR | No |
+| [Baidu](https://intl.cloud.baidu.com/en/doc/Agreements/s/Plr0fi68q-intl-en) | `baidu/fp8` | fp8 | 0.1498 / 0.60455 / 0.00321 | Unverified | Unverified |
+| [Fireworks](https://fireworks.ai/privacy-policy) | `fireworks/flex` | unknown | 0.15 / 0.6 / 0.003 | ZDR | No |
+| [Doubleword](https://doubleword.ai/privacy) | `doubleword/fp8` | fp8 | 0.15 / 0.6 / 0.003 | ZDR | No |
+| [Fireworks](https://fireworks.ai/privacy-policy) | `fireworks/spot` | unknown | 0.15 / 0.6 / 0.003 | ZDR | No |
+| [SiliconFlow](https://docs.siliconflow.com/en/legals/privacy-policy) | `siliconflow/fp8` | fp8 | 0.15 / 0.6 / 0.003 | Retains prompts | No |
+| [DeepSeek](https://chat.deepseek.com/downloads/DeepSeek%20Privacy%20Policy.html) | `deepseek` | unknown | 0.15 / 0.6 / 0.003 | Retains prompts | Yes |
+| Makora | `makora/fp8` | fp8 | 0.15 / 0.8 / 0.006 | ZDR | No |
+| [Alibaba](https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-privacy-policy) | `alibaba` | unknown | 0.18 / 0.72 / 0.0036 | Unverified | Unverified |
+| [Inceptron](https://www.inceptron.io/privacy) | `inceptron/fp4` | fp4 | 0.18 / 0.8 / 0.006 | ZDR | No |
+| [DigitalOcean](https://www.digitalocean.com/legal/privacy-policy) | `digitalocean` | unknown | 0.195 / 0.78 / 0.0039 | ZDR | No |
+| [Ionstream](https://ionstream.ai/privacy-policy/) | `ionstream` | unknown | 0.21 / 0.62 / 0.0105 | ZDR | No |
+| [Crusoe](https://legal.crusoe.ai/open-router#cloud-privacy-policy) | `crusoe/fp8` | fp8 | 0.2117 / 0.876 / 0.00511 | ZDR | No |
+| [Featherless](https://featherless.ai/privacy) | `featherless/fp8` | fp8 | 0.225 / 0.9 / 0.006 | ZDR | No |
+| [PrimaLabs](https://www.primalabs.ai/privacy) | `primalabs` | unknown | 0.24 / 0.96 / 0.0048 | ZDR | No |
+| [Modal](https://modal.com/legal/privacy-policy) | `modal` | unknown | 0.25 / 1 / 0.005 | ZDR | No |
+| [Chutes](https://chutes.ai/privacy) | `chutes/fp8` | fp8 | 0.25 / 1.07 / 0.025 | Retains prompts | No |
+| [Krea](https://www.krea.ai/privacy-policy) | `krea/fp8` | fp8 | 0.29 / 1.16 / 0.0068 | ZDR | No |
+| [PrimeIntellect](https://www.primeintellect.ai/privacy-policy) | `primeintellect` | unknown | 0.294 / 1.14 / 0.007 | ZDR | No |
+| [Google](https://cloud.google.com/terms/cloud-privacy-notice) | `google-vertex/global` | unknown | 0.3 / 1.2 / 0.006 | Safety retention | No |
+| [Nebius](https://docs.nebius.com/legal/studio/privacy/) | `nebius/fp4` | fp4 | 0.3 / 1.2 / 0.006 | ZDR | Unverified |
+| [CoreWeave](https://docs.coreweave.com/policies/terms-of-service/privacy-policy) | `coreweave/fp8` | fp8 | 0.3 / 1.2 / 0.006 | ZDR | No |
+| [Near AI](https://near.ai/privacy-policy) | `near-ai` | unknown | 0.3 / 1.2 / 0.006 | ZDR | No |
+| [Venice](https://venice.ai/legal/privacy-policy) | `venice/fp8` | fp8 | 0.3 / 1.2 / 0.0075 | ZDR | No |
+| [Mistral](https://mistral.ai/terms/#privacy-policy) | `mistral/fp8` | fp8 | 0.3 / 1.2 / 0.007 | ZDR | No |
+| [Together](https://www.together.ai/privacy) | `together` | unknown | 0.3 / 1.2 / 0.006 | ZDR | No |
+| [Fireworks](https://fireworks.ai/privacy-policy) | `fireworks` | unknown | 0.3 / 1.2 / 0.006 | ZDR | No |
+| [BaseTen](https://www.baseten.co/privacy-policy) | `baseten` | unknown | 0.3 / 1.2 / 0.007 | ZDR | No |
+| [Parasail](https://www.parasail.io/legal/privacy-policy) | `parasail/fp8` | fp8 | 0.3 / 1.2 / 0.006 | ZDR | No |
+| [Together](https://www.together.ai/privacy) | `together/us` | unknown | 0.375 / 1.5 / 0.0075 | ZDR | No |
+| [Fireworks](https://fireworks.ai/privacy-policy) | `fireworks/us` | unknown | 0.45 / 1.8 / 0.009 | ZDR | No |
+| [Modal](https://modal.com/legal/privacy-policy) | `modal/fast` | unknown | 0.5 / 2 / 0.01 | ZDR | No |
+| [Together](https://www.together.ai/privacy) | `together/fast` | unknown | 0.6 / 2.4 / 0.012 | ZDR | No |
+| [Morph](https://morphllm.com/privacy) | `morph/fast` | fp8 | 0.6 / 2.4 / 0.014 | ZDR | No |
+| [BaseTen](https://www.baseten.co/privacy-policy) | `baseten/fast` | unknown | 0.6 / 2.4 / 0.014 | ZDR | No |
 
 ## Two-stage cascade
 
@@ -260,8 +425,9 @@ Numbers are in `hok-3028-cascade.json`, written by
 - **Unanswered rows** (rule fixed before the run; no held-out row needed it): the
   stacked score falls back to the frozen recipe's feature-only logistic, and
   the row is ranked last by stated probability.
-- **Spend.** 12.96 USD in total, under a 100 USD cap enforced in code across
-  all readers (`cheaper_readers.Budget`).
+- **Spend.** 28.32 USD in total, under the shared 100 USD cap. The DeepSeek
+  readers are capped at 20 USD together within that total
+  (`cheaper_readers.Budget`); they spent 15.36 USD.
 
 Target cr-0.2.0, reverted or repaired within 30 days. Numbers are in
 `hok-3028-cheaper-readers.json`, written by
@@ -274,7 +440,9 @@ export ANTHROPIC_API_KEY=... OPENROUTER_API_KEY=... HOKUSAI_SCAN_CMD=...
 python scripts/arbiter/run_cheaper_readers.py --reader haiku --sync-first 200 --batch
 python scripts/arbiter/run_cheaper_readers.py --reader kimi --limit 100
 python scripts/arbiter/run_cheaper_readers.py --reader glm
-python scripts/arbiter/eval_cheaper_readers.py --readers haiku glm --pilots kimi \
+python scripts/arbiter/run_cheaper_readers.py --reader deepseek --limit 100 --stop-if-projected-over 15
+python scripts/arbiter/run_cheaper_readers.py --reader deepseek-sail --workers 96
+python scripts/arbiter/eval_cheaper_readers.py --readers haiku glm deepseek-sail --pilots kimi deepseek \
   --public-out docs/arbiter/hok-3028-cheaper-readers.json
 ```
 
@@ -285,7 +453,8 @@ caches name repos and must stay outside git and cloud-synced folders.
 
 - The redacted merge-time state of 12,362 public-repo development PRs was sent
   to the Anthropic API, and to OpenRouter and Wafer: all 12,362 for GLM and
-  100 for Kimi. These are the rows already sent to Anthropic for 0.2.0.
+  100 for Kimi. OpenRouter and Particle AI received the 100 DeepSeek pilot
+  rows, and OpenRouter and Sail Research all 12,362. These are rows already sent to Anthropic for 0.2.0.
 - Data terms as read on 2026-11-30 and 2026-12-01: Anthropic does not train on API inputs by
   default. OpenRouter's privacy pages state no default retention period for
   synchronous requests. Wafer's terms state neither a retention period nor a

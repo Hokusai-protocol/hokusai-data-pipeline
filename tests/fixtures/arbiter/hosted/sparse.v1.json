@@ -1,0 +1,1345 @@
+{
+  "schema_version": "arbiter_report/v1",
+  "data_origin": "fixture",
+  "repo": {
+    "host": "github",
+    "owner": "hokusai-fixtures",
+    "name": "sparse"
+  },
+  "scan": {
+    "scanned_at": "2026-10-14T00:00:00Z",
+    "as_of": "2026-10-14T00:00:00Z",
+    "scanner": {
+      "package": "@hokusai/scan",
+      "version": "0.4.0"
+    },
+    "integration_branch": "auto/integration",
+    "lookback_days": 180,
+    "window": {
+      "merged_from": "2026-04-14T00:00:00Z",
+      "merged_to": "2026-10-14T00:00:00Z"
+    },
+    "horizons_days": [
+      30
+    ],
+    "contracts": {
+      "candidate_features": "candidate_features/v1",
+      "survival_label": "1.0.0",
+      "labeller_version": "0.1.0",
+      "normalization_version": "1.0.0"
+    }
+  },
+  "policy": {
+    "policy_version": "1.0.0",
+    "min_cell_n": 20,
+    "min_agent_coverage": 0.6,
+    "min_harness_coverage": 0.6,
+    "min_exact_model_coverage": 0.6,
+    "min_cost_coverage": 0.6,
+    "min_reworked_for_retrospective": 20,
+    "ci_method": "wilson",
+    "ci_level": 0.95
+  },
+  "coverage": {
+    "basis": "descriptive",
+    "prs_enumerated": 12,
+    "prs_eligible": 12,
+    "labels_by_horizon": [
+      {
+        "horizon_days": 30,
+        "labelled": 12,
+        "missing": []
+      }
+    ],
+    "attribution": {
+      "agent": {
+        "identified_agent": 10,
+        "identified_human_signal": 0,
+        "unknown": 2,
+        "rate": 0.8333333333333334
+      },
+      "harness": {
+        "identified": 11,
+        "unknown": 1,
+        "rate": 0.9166666666666666
+      },
+      "exact_model": {
+        "identified": 10,
+        "unknown": 2,
+        "rate": 0.8333333333333334
+      },
+      "methods": [
+        {
+          "dimension": "agent",
+          "method": "first_party_route_metadata",
+          "count": 10
+        },
+        {
+          "dimension": "harness",
+          "method": "first_party_route_metadata",
+          "count": 11
+        },
+        {
+          "dimension": "exact_model",
+          "method": "first_party_route_metadata",
+          "count": 10
+        }
+      ]
+    }
+  },
+  "prs": [
+    {
+      "pr_number": 1,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "agent",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "harness": {
+          "id": "codex",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "exact_model": {
+          "id": "openai/gpt-6",
+          "confidence": 1,
+          "methods": [
+            "first_party_route_metadata"
+          ],
+          "evidence": "first_party_executed"
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": 1.25,
+        "estimated_usd": 1.1,
+        "cost_source": "provider_reported",
+        "coverage": "complete",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    },
+    {
+      "pr_number": 2,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "agent",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "harness": {
+          "id": "codex",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "exact_model": {
+          "id": "openai/gpt-6",
+          "confidence": 1,
+          "methods": [
+            "first_party_route_metadata"
+          ],
+          "evidence": "first_party_executed"
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": 1.25,
+        "estimated_usd": 1.1,
+        "cost_source": "provider_reported",
+        "coverage": "complete",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    },
+    {
+      "pr_number": 3,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "agent",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "harness": {
+          "id": "codex",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "exact_model": {
+          "id": "openai/gpt-6",
+          "confidence": 1,
+          "methods": [
+            "first_party_route_metadata"
+          ],
+          "evidence": "first_party_executed"
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": 1.25,
+        "estimated_usd": 1.1,
+        "cost_source": "provider_reported",
+        "coverage": "complete",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    },
+    {
+      "pr_number": 4,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "agent",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "harness": {
+          "id": "codex",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "exact_model": {
+          "id": "openai/gpt-6",
+          "confidence": 1,
+          "methods": [
+            "first_party_route_metadata"
+          ],
+          "evidence": "first_party_executed"
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": 1.25,
+        "estimated_usd": 1.1,
+        "cost_source": "provider_reported",
+        "coverage": "complete",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    },
+    {
+      "pr_number": 5,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "agent",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "harness": {
+          "id": "codex",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "exact_model": {
+          "id": "openai/gpt-6",
+          "confidence": 1,
+          "methods": [
+            "first_party_route_metadata"
+          ],
+          "evidence": "first_party_executed"
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": 1.25,
+        "estimated_usd": 1.1,
+        "cost_source": "provider_reported",
+        "coverage": "complete",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    },
+    {
+      "pr_number": 6,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "agent",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "harness": {
+          "id": "codex",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "exact_model": {
+          "id": "openai/gpt-6",
+          "confidence": 1,
+          "methods": [
+            "first_party_route_metadata"
+          ],
+          "evidence": "first_party_executed"
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": 1.25,
+        "estimated_usd": 1.1,
+        "cost_source": "provider_reported",
+        "coverage": "complete",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    },
+    {
+      "pr_number": 7,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "agent",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "harness": {
+          "id": "codex",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "exact_model": {
+          "id": "openai/gpt-6",
+          "confidence": 1,
+          "methods": [
+            "first_party_route_metadata"
+          ],
+          "evidence": "first_party_executed"
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": 1.25,
+        "estimated_usd": 1.1,
+        "cost_source": "provider_reported",
+        "coverage": "complete",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    },
+    {
+      "pr_number": 8,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "agent",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "harness": {
+          "id": "codex",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "exact_model": {
+          "id": "openai/gpt-6",
+          "confidence": 1,
+          "methods": [
+            "first_party_route_metadata"
+          ],
+          "evidence": "first_party_executed"
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": 1.25,
+        "estimated_usd": 1.1,
+        "cost_source": "provider_reported",
+        "coverage": "complete",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    },
+    {
+      "pr_number": 9,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "agent",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "harness": {
+          "id": "codex",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "exact_model": {
+          "id": "openai/gpt-6",
+          "confidence": 1,
+          "methods": [
+            "first_party_route_metadata"
+          ],
+          "evidence": "first_party_executed"
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": 1.25,
+        "estimated_usd": 1.1,
+        "cost_source": "provider_reported",
+        "coverage": "complete",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    },
+    {
+      "pr_number": 10,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "agent",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "harness": {
+          "id": "codex",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "exact_model": {
+          "id": "openai/gpt-6",
+          "confidence": 1,
+          "methods": [
+            "first_party_route_metadata"
+          ],
+          "evidence": "first_party_executed"
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": 1.25,
+        "estimated_usd": 1.1,
+        "cost_source": "provider_reported",
+        "coverage": "complete",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    },
+    {
+      "pr_number": 11,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "unknown",
+          "confidence": null,
+          "methods": []
+        },
+        "harness": {
+          "id": "codex",
+          "confidence": 0.9,
+          "methods": [
+            "first_party_route_metadata"
+          ]
+        },
+        "exact_model": {
+          "id": null,
+          "confidence": null,
+          "methods": [],
+          "evidence": null
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": null,
+        "estimated_usd": 1.1,
+        "cost_source": "local_estimate",
+        "coverage": "partial",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    },
+    {
+      "pr_number": 12,
+      "merged_at": "2026-08-01T00:00:00Z",
+      "attribution": {
+        "agent": {
+          "status": "unknown",
+          "confidence": null,
+          "methods": []
+        },
+        "harness": {
+          "id": null,
+          "confidence": null,
+          "methods": []
+        },
+        "exact_model": {
+          "id": null,
+          "confidence": null,
+          "methods": [],
+          "evidence": null
+        }
+      },
+      "features": {
+        "schema_version": "candidate_features/v1",
+        "files_touched": 4,
+        "lines_added": 80,
+        "lines_deleted": 12,
+        "loc_touched": 92,
+        "dependency_depth": 2,
+        "module_hotspot_score": 37.5,
+        "diff_uncertain": false,
+        "type_errors": 0,
+        "lint_errors": 0,
+        "build_ok": true,
+        "complexity_delta": -1.25,
+        "tests_changed": true,
+        "test_pass_rate": 1,
+        "test_runtime_seconds": 12.4,
+        "task_type": "feature",
+        "language": "typescript",
+        "domain": "backend",
+        "complexity": 5,
+        "repo_size_bucket": "medium",
+        "files_touched_bucket": "2_5",
+        "description_length_bucket": "medium",
+        "is_greenfield": false,
+        "is_migration": false,
+        "requires_tests": true,
+        "cross_service": false,
+        "ui_heavy": false,
+        "risk_level": "medium",
+        "touched_out_of_scope_files": 0,
+        "human_intervention_count": 0,
+        "review_rounds": 1,
+        "change_requests": 0,
+        "self_review_iterations": 1,
+        "agent_iterations": 3
+      },
+      "labels": [
+        {
+          "horizon_days": 30,
+          "label_provenance": "harvested",
+          "outcome": {
+            "survived": true,
+            "survival_ratio": 1,
+            "reverted": false,
+            "undone_by": null,
+            "followup": false,
+            "reason_codes": [
+              "no_evidence"
+            ],
+            "report_outcome": "survived"
+          },
+          "label_hash": "9ba41f95118397e509c9ae5c0f9ea8cad094297a8854e828dcd7a7e3d2b25d98"
+        }
+      ],
+      "cost": {
+        "actual_usd": null,
+        "estimated_usd": 1.1,
+        "cost_source": "local_estimate",
+        "coverage": "partial",
+        "pricing_revision": "pricing-2026-09"
+      },
+      "prediction": null
+    }
+  ],
+  "aggregates": {
+    "survival_by_horizon": {
+      "basis": "descriptive",
+      "status": "suppressed",
+      "suppression_reasons": [
+        "n_below_floor"
+      ],
+      "rows": [
+        {
+          "horizon_days": 30,
+          "outcome": "survived",
+          "cell": {
+            "basis": "descriptive",
+            "n": 12,
+            "value": null,
+            "ci": null,
+            "suppressed": true,
+            "suppression_reasons": [
+              "n_below_floor"
+            ]
+          }
+        }
+      ]
+    },
+    "risk_ratios": {
+      "basis": "descriptive",
+      "status": "suppressed",
+      "suppression_reasons": [
+        "n_below_floor"
+      ],
+      "rows": [
+        {
+          "horizon_days": 30,
+          "feature": "tests_changed",
+          "bucket": "true",
+          "rework_rate": {
+            "basis": "descriptive",
+            "n": 12,
+            "value": null,
+            "ci": null,
+            "suppressed": true,
+            "suppression_reasons": [
+              "n_below_floor"
+            ]
+          },
+          "baseline_rate": {
+            "basis": "descriptive",
+            "n": 12,
+            "value": null,
+            "ci": null,
+            "suppressed": true,
+            "suppression_reasons": [
+              "n_below_floor"
+            ]
+          },
+          "ratio": {
+            "basis": "descriptive",
+            "n": 12,
+            "value": null,
+            "ci": null,
+            "suppressed": true,
+            "suppression_reasons": [
+              "n_below_floor"
+            ]
+          }
+        }
+      ]
+    },
+    "survival_by_model": {
+      "basis": "descriptive",
+      "status": "suppressed",
+      "suppression_reasons": [
+        "n_below_floor"
+      ],
+      "rows": [
+        {
+          "horizon_days": 30,
+          "model_id": "openai/gpt-6",
+          "cell": {
+            "basis": "descriptive",
+            "n": 10,
+            "value": null,
+            "ci": null,
+            "suppressed": true,
+            "suppression_reasons": [
+              "n_below_floor"
+            ]
+          }
+        }
+      ]
+    },
+    "survival_by_harness": {
+      "basis": "descriptive",
+      "status": "suppressed",
+      "suppression_reasons": [
+        "n_below_floor"
+      ],
+      "rows": [
+        {
+          "horizon_days": 30,
+          "harness_id": "codex",
+          "cell": {
+            "basis": "descriptive",
+            "n": 11,
+            "value": null,
+            "ci": null,
+            "suppressed": true,
+            "suppression_reasons": [
+              "n_below_floor"
+            ]
+          }
+        }
+      ]
+    },
+    "cost_adjusted_survival_by_model": {
+      "basis": "descriptive",
+      "status": "suppressed",
+      "suppression_reasons": [
+        "n_below_floor",
+        "cost_coverage_below_floor"
+      ],
+      "rows": [
+        {
+          "horizon_days": 30,
+          "model_id": "openai/gpt-6",
+          "cost_basis": "actual",
+          "cell": {
+            "basis": "descriptive",
+            "n": 10,
+            "value": null,
+            "ci": null,
+            "suppressed": true,
+            "suppression_reasons": [
+              "n_below_floor",
+              "cost_coverage_below_floor"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "retrospective": null,
+  "cost": {
+    "actual": {
+      "basis": "descriptive",
+      "total_usd": null,
+      "cost_source": "provider_reported",
+      "coverage": "partial",
+      "prs_priced": 10,
+      "prs_unknown": 2,
+      "suppressed": true,
+      "suppression_reasons": [
+        "n_below_floor"
+      ]
+    },
+    "estimated": {
+      "basis": "descriptive",
+      "kind": "estimate",
+      "total_usd": null,
+      "cost_source": "local_estimate",
+      "pricing_revision": "pricing-2026-09",
+      "pricing_timestamp": "2026-09-07T00:00:00Z",
+      "coverage": "complete",
+      "prs_priced": 12,
+      "prs_unknown": 0,
+      "unpriced_models": 0,
+      "suppressed": true,
+      "suppression_reasons": [
+        "n_below_floor"
+      ]
+    }
+  },
+  "model_provenance": null,
+  "eligibility": {
+    "exact_model_table": true,
+    "harness_table": true,
+    "cost_adjusted_by_model": false,
+    "retrospective": false,
+    "model_routing_cta": false,
+    "reasons": [
+      "cost_coverage_below_floor"
+    ]
+  }
+}

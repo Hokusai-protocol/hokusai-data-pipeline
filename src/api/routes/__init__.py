@@ -1,6 +1,7 @@
 """API routes for Hokusai MLOps services."""
 
 from . import (
+    arbiter_reports,
     benchmarks,
     dspy,
     evaluation_schedule,
@@ -15,6 +16,7 @@ from . import (
 )
 
 __all__ = [
+    "arbiter_reports",
     "health",
     "benchmarks",
     "evaluation_schedule",
