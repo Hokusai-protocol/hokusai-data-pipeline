@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -40,6 +41,15 @@ from src.arbiter import rework_risk_v2_arm as v2  # noqa: E402
 CORPUS = "~/hokusai-data/arbiter-corpus"
 SLICE = "~/.hokusai-private/hok-3028-slice.json"
 FRONTIER_PRIVATE = "~/.hokusai-private/hok-3028-arm5-v2"
+
+
+def cached_development_rows(
+    corpus: Path, slice_path: Path, dev_cache: Path, *, deepseek: bool
+) -> pd.DataFrame:
+    """Use the frozen development rows, requiring the cache for the DeepSeek experiment."""
+    if deepseek:
+        return pd.read_parquet(dev_cache)
+    return development_rows(corpus, slice_path, dev_cache)
 
 
 def cache_summary(reader: cr.ReaderModel, cache: Path) -> dict[str, Any]:
@@ -108,12 +118,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     frontier = Path(args.frontier_private).expanduser()
-    rows = development_rows(corpus, Path(args.slice).expanduser(), frontier / "dev-rows.parquet")
+    rows = cached_development_rows(
+        corpus, Path(args.slice).expanduser(), frontier / "dev-rows.parquet",
+        deepseek=reader in (cr.DEEPSEEK, cr.DEEPSEEK_SAIL),
+    )  # fmt: skip
     sample = rows.iloc[v2.training_sample(rows)]
-    # Hash order: a pilot, or a run the cap cuts short, has asked about a random part.
-    sample = sample.iloc[np.argsort(v2.sample_order(sample["repo"], sample["pr_number"]))]
+    # A seeded shuffle, so a pilot, or a run the cap cuts short, has asked about a random part.
+    # ``v2.sample_order`` would not do: it also picks the negatives, so they would all come first.
+    sample = sample.iloc[np.random.default_rng(0).permutation(len(sample))]
     todo = sample.head(args.limit) if args.limit is not None else sample
-    budget = cr.Budget.from_caches(args.cap_usd, private)
+    budget = cr.Budget.from_caches(args.cap_usd, private, reader=reader)
     print(
         json.dumps(
             {
@@ -122,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
                 "sample_rows": len(sample),
                 "rows_this_run": len(todo),
                 "cap_usd": budget.cap,
+                "reader_cap_usd": reader.spend_cap_usd,
                 "spent_usd_all_readers": round(budget.spent, 2),
             }
         )

@@ -7,6 +7,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
+from hmac import compare_digest
 from typing import Any, Optional
 
 import boto3
@@ -94,6 +95,31 @@ def get_api_key_from_request(request: Request) -> Optional[str]:
     if api_key:
         return api_key
 
+    return None
+
+
+ARBITER_REPORTS_PATH = "/api/v1/arbiter/reports"
+
+
+def _require_arbiter_service_token(request: Request) -> JSONResponse | None:
+    """Authenticate the dedicated read and ingest service callers before reading the body."""
+    read_token = os.getenv("ARBITER_UPSTREAM_TOKEN", "").strip()
+    if request.method == "PUT":
+        expected = os.getenv("ARBITER_INGEST_TOKEN", "").strip()
+        if expected == read_token:
+            expected = ""
+    else:
+        expected = read_token
+    if not expected:
+        return JSONResponse(status_code=503, content={"detail": "Arbiter service not configured"})
+
+    auth = request.headers.get("authorization", "")
+    if not compare_digest(auth.encode(), f"Bearer {expected}".encode()):
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Arbiter service token required"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return None
 
 
@@ -619,6 +645,12 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
         if request.method == "OPTIONS":
             response = await call_next(request)
             return response
+
+        if request.url.path == ARBITER_REPORTS_PATH and request.method in {"POST", "PUT"}:
+            unauthorized = _require_arbiter_service_token(request)
+            if unauthorized is not None:
+                return unauthorized
+            return await call_next(request)
 
         # Check if path is excluded
         if any(request.url.path.startswith(path) for path in self.excluded_paths):
