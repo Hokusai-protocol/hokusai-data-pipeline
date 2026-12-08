@@ -45,8 +45,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.arbiter import eval_arm5_v2_dev as base  # noqa: E402
-from scripts.arbiter.eval_arm5_dev import development_rows  # noqa: E402
-from scripts.arbiter.run_cheaper_readers import cache_summary  # noqa: E402
+from scripts.arbiter.run_cheaper_readers import cache_summary, cached_development_rows  # noqa: E402
 from src.arbiter import baselines as bl  # noqa: E402
 from src.arbiter import cheaper_readers as cr  # noqa: E402
 from src.arbiter import gate  # noqa: E402
@@ -68,8 +67,11 @@ def predictions(args: argparse.Namespace, readers: list[cr.ReaderModel]) -> pd.D
     corpus = Path(args.corpus_root).expanduser()
     frontier_private = Path(args.frontier_private).expanduser()
     private = Path(args.private_dir).expanduser()
-    rows = development_rows(
-        corpus, Path(args.slice).expanduser(), frontier_private / "dev-rows.parquet"
+    rows = cached_development_rows(
+        corpus,
+        Path(args.slice).expanduser(),
+        frontier_private / "dev-rows.parquet",
+        deepseek=any(r in (cr.DEEPSEEK, cr.DEEPSEEK_SAIL) for r in readers),
     ).reset_index(drop=True)
     manifest = print_manifest()["entries"]
     columns = tuple(c for c in rows.columns if c.startswith("feature.") and ".content." not in c)
@@ -198,7 +200,7 @@ def compare(frame: pd.DataFrame, kind: str, reader: str, resamples: int) -> dict
         calibrated = [FRONTIER, CHEAPER]
         for n in calibrated:
             part[f"probability.{n}"] = 1 / (1 + np.exp(-part[f"score.{n}"]))
-    s = base.summarize(part, [FRONTIER, CHEAPER], calibrated, resamples)
+    s = base.summarize(part, [FRONTIER, CHEAPER], calibrated, resamples, include_lower_count=True)
     if not s.get("repos"):
         return s
     paired = s["paired"][f"arm5_v2_minus_{FRONTIER}"]
@@ -211,6 +213,7 @@ def compare(frame: pd.DataFrame, kind: str, reader: str, resamples: int) -> dict
         "cheaper_minus_frontier": paired["difference"],
         "ci95": paired["ci95"],
         "repos_cheaper_higher": paired["repos_arm5_higher"],
+        "repos_cheaper_lower": paired["repos_arm5_lower"],
     }
     if kind == "stacked":
         for metric in ("brier", "ece"):
