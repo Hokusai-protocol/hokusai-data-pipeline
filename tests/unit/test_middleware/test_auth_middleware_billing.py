@@ -1159,10 +1159,14 @@ class TestDebitPayloadShape:
 
     @pytest.mark.asyncio
     async def test_exact_payload_shape(self, middleware, mock_client):
-        with patch("src.middleware.auth.time.time", return_value=1234.567):
-            await middleware._debit_usage(
-                "key123", "model-30", "/api/v1/models/30/predict", 321, 200
-            )
+        await middleware._debit_usage(
+            "key123",
+            "model-30",
+            "/api/v1/models/30/predict",
+            321,
+            200,
+            idempotency_key="key123-1234567",
+        )
 
         payload = mock_client.post.call_args.kwargs["json"]
         assert payload == {
