@@ -1,14 +1,15 @@
 """API key authentication middleware using external auth service."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
 import re
-import time
 from dataclasses import dataclass
 from hmac import compare_digest
 from typing import Any, Optional
+from uuid import uuid4
 
 import boto3
 import botocore.exceptions
@@ -20,6 +21,11 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
 
 from src.api.middleware.validation_logging import get_or_generate_request_id
+from src.api.services.usage_charges import (
+    RESERVE_THEN_COMMIT,
+    BillingProfileCache,
+    UsageChargeClient,
+)
 from src.api.utils.config import get_settings
 
 try:
@@ -221,6 +227,11 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
             "/api/health/mlflow",
         ]
         self._cloudwatch_disabled = False
+        # Models billed per scored subject reserve and commit in their own
+        # route; the generic per-request debit skips them.
+        self.billing_profiles = BillingProfileCache(
+            UsageChargeClient.from_env(timeout=self.timeout)
+        )
 
     def _truncate_response_body(self, body: Optional[str]) -> str:  # noqa: ANN101
         """Keep logged upstream bodies bounded."""
@@ -841,7 +852,16 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
         if validation_result.key_id and not is_registry_request:
             model_id = self._extract_model_id(request.url.path)
             request_id = get_or_generate_request_id(request)
-            idempotency_key = f"{validation_result.key_id}-{int(time.time() * 1000)}"
+            if await self._is_reservation_billed(model_id):
+                request.state.usage_charge_mode = RESERVE_THEN_COMMIT
+                logger.debug(
+                    "reservation-billed model: skipping per-request debit",
+                    extra={"model_id": model_id, "request_id": request_id},
+                )
+                return await call_next(request)
+            idempotency_key = await self._debit_idempotency_key(
+                request, validation_result.key_id, model_id, request_id
+            )
             try:
                 debit_outcome = await self._debit_usage(
                     validation_result.key_id,
@@ -892,6 +912,55 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
 
         return response
+
+    async def _is_reservation_billed(self, model_id: Optional[str]) -> bool:  # noqa: ANN101
+        """Return True when the model reserves and commits through usage charges.
+
+        An unknown mode falls back to the per-request debit. The auth service
+        refuses that debit for reservation-billed models, so the fallback
+        fails closed instead of charging twice.
+        """
+        if not model_id:
+            return False
+        try:
+            mode = await self.billing_profiles.charge_mode(model_id)
+        except Exception:  # noqa: BLE001 - billing lookups must never 500
+            logger.warning("billing profile lookup raised", exc_info=True)
+            return False
+        return mode == RESERVE_THEN_COMMIT
+
+    async def _debit_idempotency_key(  # noqa: ANN101
+        self,  # noqa: ANN101
+        request: Request,
+        key_id: str,
+        model_id: Optional[str],
+        request_id: str,
+    ) -> str:
+        """Build the debit idempotency key so a retried request is charged once.
+
+        A client that sends ``Idempotency-Key`` (or ``X-Request-ID``) and
+        retries gets the same key. The key also hashes the request body, so
+        reusing one id for different inputs does not buy free predictions.
+        Without a client id, the generated request id makes every attempt
+        a distinct charge, as before.
+        """
+        client_key = request.headers.get("idempotency-key") or request.headers.get("x-request-id")
+        if not client_key:
+            return f"{key_id}-{request_id}"
+
+        body = await request.body()
+
+        # Starlette 0.27's BaseHTTPMiddleware does not replay a body read here
+        # to the route, so hand the route a receive that returns it.
+        async def _replay_body() -> dict[str, Any]:
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        request._receive = _replay_body
+        digest = hashlib.sha256()
+        for part in (client_key[:255].encode(), (model_id or "").encode(), body):
+            digest.update(len(part).to_bytes(8, "big"))
+            digest.update(part)
+        return f"{key_id}-r-{digest.hexdigest()[:48]}"
 
     def _extract_model_id(self, path: str) -> Optional[str]:  # noqa: ANN101
         """Extract model ID from the request URL path.
@@ -984,7 +1053,7 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
             idempotency_key: Stable key supplied by dispatch for request correlation
 
         """
-        idempotency_key = idempotency_key or f"{key_id}-{int(time.time() * 1000)}"
+        idempotency_key = idempotency_key or f"{key_id}-{uuid4()}"
         payload = {
             "model_id": model_id,
             "endpoint": endpoint,
