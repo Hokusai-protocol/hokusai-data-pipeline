@@ -323,3 +323,7 @@ HOK-3555's code deleted them after each run. Here:
   held-out sample has 3,048 rows and 737 positives in 19 repos, 13 of them counted. The pooled
   model trains on 187 repos and about 14,500 positives; deduplication removed 237 development
   positives already in the snapshot.
+- **2026-12-11, frontier reading of the held-out rows, before any training.** All 3,048 sampled
+  held-out rows were answered through the Batches API for 70.77 USD, 29% above the 55 USD
+  estimate. 179.23 USD of the cap is left for the new-PR set. At this price per row, the new-PR
+  set's negative share must be fixed so that its expected spend stays under that.
