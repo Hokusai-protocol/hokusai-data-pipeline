@@ -110,7 +110,7 @@ PRs merged after Inkling 2 Mini's release, so its training cannot contain their 
 
 - **Validation.** The first training repo, in the seed's hash order, with 100 to 1,000 positives
   decides when to stop. It is not trained on, and all three sizes share it.
-- **Sizes.** 25%, 50% and 100% of the remaining 175 repos: 44, 88 and 175 repos. They are
+- **Sizes.** 25%, 50% and 100% of the remaining 175 repos: 43, 87 and 175 repos. They are
   prefixes of the same order, so 25% is inside 50%. 25% to 100% is 2.0 doublings.
 - **Seeds.** 0, 1 and 2. A seed sets the start of the LoRA weights, the row order and the repo
   order. The spread over seeds therefore covers training noise and the choice of repos.
@@ -259,10 +259,12 @@ HOK-3555's code deleted them after each run. Here:
 - The pooled model's weights are the ones carried forward. When more labelled data exists, the
   next model retrains from the base model on all of it. It does not continue from these weights,
   so each model's data stays known.
-- The best checkpoint of every run is saved without the 7-day expiry where Tinker allows it, and
-  its LoRA weights are also downloaded to the owner's machine under `~/.hokusai-private/hok-3625/`.
-- A download counts only when its checksum is recorded and it loads back for scoring in a short
-  check on 10 rows.
+- Each trained run's best weights are kept twice. On Tinker, its best sampler has its 7-day
+  expiry removed; this is what scores the new-PR set. As a backup, the same weights are exported
+  and downloaded, then copied to the owner's machine under `~/.hokusai-private/hok-3625/`.
+- A run finishes only when the download's checksums are recorded, its safetensors headers parse,
+  and the kept sampler scores 10 held-out rows again within 0.05 log-odds of its first scores.
+  Otherwise the run stops for a person.
 - Only checkpoints that are not a run's best are deleted.
 - The weights never go to git or S3.
 
@@ -307,3 +309,10 @@ HOK-3555's code deleted them after each run. Here:
 - **2026-12-11, the pooled model was added, before any training.** HOK-3555's checkpoints were
   deleted after scoring, as designed, so nothing trained carries over. Its data does. The owner
   chose to add 3 pooled runs on all sources. The 176-repo curve stays the main test.
+- **2026-12-11, while writing the code, before any training.** The sizes are 43, 87 and 175
+  repos (a quarter and a half, rounded down), not 44 and 88. The 10-row check of kept weights
+  uses the kept Tinker sampler, which is what will score the new-PR set. Uploading the
+  download back to Tinker is a separate path that this run does not use; the download is
+  checked by checksum and by reading its safetensors headers. Rows that the snapshot marks as bots are removed, as in HOK-3555. The
+  pooled model shares each seed's validation repo with the main curve, and trains on none of
+  that repo's rows from any source.

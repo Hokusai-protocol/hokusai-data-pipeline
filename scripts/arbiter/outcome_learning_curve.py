@@ -131,8 +131,8 @@ class Renderer(NamedTuple):
     decode: Callable[[Sequence[int]], str]
 
 
-def cookbook_renderer() -> Renderer:
-    """Return the Tinker Cookbook's rendering for the free model."""
+def cookbook_renderer(limit: int | None = None) -> Renderer:
+    """Return the Tinker Cookbook's rendering for the free model, prompts cut at ``limit``."""
     from tinker_cookbook import model_info, renderers
     from tinker_cookbook.recipes.decisions import Decision, DecisionRenderer
     from tinker_cookbook.tokenizer_utils import get_tokenizer
@@ -148,7 +148,7 @@ def cookbook_renderer() -> Renderer:
 
     def question(state: dict[str, Any]) -> remote.Prompt:
         text = om.render_change(state)
-        return cap_prompt(text, ask, tokenizer.encode, tokenizer.decode)
+        return cap_prompt(text, ask, tokenizer.encode, tokenizer.decode, limit)
 
     return Renderer(question, ask("").tokens, tokenizer.decode)
 
@@ -158,13 +158,15 @@ def cap_prompt(
     ask: Callable[[str], remote.Prompt],
     encode: Callable[[str], Sequence[int]],
     decode: Callable[[Sequence[int]], str],
+    limit: int | None = None,
 ) -> remote.Prompt:
     """Return the prompt, with the end of a long text cut. The question stays whole."""
+    limit = PROMPT_TOKENS if limit is None else limit
     prompt = ask(text)
-    tokens = encode(text) if len(prompt.tokens) > PROMPT_TOKENS else []
+    tokens = encode(text) if len(prompt.tokens) > limit else []
     keep = len(tokens)
-    while len(prompt.tokens) > PROMPT_TOKENS:
-        keep -= len(prompt.tokens) - PROMPT_TOKENS
+    while len(prompt.tokens) > limit:
+        keep -= len(prompt.tokens) - limit
         prompt = ask(decode(tokens[:keep]).rstrip("\ufffd") + CUT)
     return prompt
 
