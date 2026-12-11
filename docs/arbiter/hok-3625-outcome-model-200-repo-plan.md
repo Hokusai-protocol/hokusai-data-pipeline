@@ -12,6 +12,8 @@ rose about 4.2 points each time the training repos doubled (95% interval 2.9 to 
 2. How far is the model at 100% from the frontier reader, on the same PRs?
 3. Does training on outcomes cause the gain, or could the untrained model already do it?
 4. Does the result hold on PRs merged after the model was released?
+5. Does adding HOK-3555's deep-history data (the pooled model) do better than the 176 repos
+   alone? This is also the model that is kept and retrained as data arrives.
 
 ## Limits to know first
 
@@ -65,6 +67,30 @@ The pinned HOK-3612 snapshot `hok-3612-315f4f0c922f`. Labels are `cr-0.2.0` at 3
 - **The 16,000-token cap** covers the whole prompt. The text is cut from its end, which is the
   diff, and a line says so. The question always stays whole.
 - **Order.** Row order never follows the sampling order.
+
+## The pooled model
+
+The model that is kept. It trains on every source of outcome-labelled public PR text so far
+(owner's decision, 2026-12-11).
+
+| Source | Repos | Positives |
+| --- | --- | --- |
+| HOK-3612 training repos | 176 | 5,000 |
+| HOK-3028 development corpus, 2024-07 to 2026-08 | 12 | 5,961 |
+| HOK-3028 spent sealed slice, training only (owner's decision, 2026-12-03) | 6 | about 4,008 |
+
+- **Duplicates.** 5 of the 12 development repos are also HOK-3612 training repos. A PR that
+  appears in both is kept once, with the HOK-3612 row. Rows are matched on repo and PR number.
+- **Held-out repos stay clean.** None of the 12 development repos is a HOK-3612 held-out repo, and
+  HOK-3612 verified that its held-out repos are disjoint from the sealed slice. The slice file is
+  read by code as a path, and only counts are reported.
+- **Sampling, settings and validation** are the same as the main curve: every positive, a hashed
+  2.5% of negatives, weights back to each repo's population. About 27,000 rows.
+- **Runs.** One size (all of it), seeds 0, 1 and 2.
+- **Comparison.** Pooled minus the 176-repo model at 100%, paired on the same rows and averaged
+  over seeds. The pooled model adds few repos but more than doubles the positives. If it beats the
+  176-repo model clearly, positives matter more than repo count. That decides where more data
+  should come from (see "What to collect next" in the result).
 
 ## The new-PR set
 
@@ -208,11 +234,14 @@ scaled by the mean capped prompt (2,622 tokens at 4,000, 5,424 at 16,000).
 | 4 | Seed 1 | 3 | ~116 | ~51 |
 | 5 | Seed 2 | 3 | ~116 | ~51 |
 | | **Primary, held-out repos** | **10** | **~350** | **~170** |
-| 6 | New-PR set, all 10 models (late January) | — | 0 | ~150 to 350 |
-| 7 | Optional second arm | 9 | ~920 | ~150 |
+| 6 | Pooled model, seeds 0 to 2 | 3 | ~490 | ~51 |
+| | **Primary and pooled** | **13** | **~840** | **~220** |
+| 7 | New-PR set, all 13 models (late January) | — | 0 | ~200 to 450 |
+| 8 | Optional second arm | 9 | ~920 | ~150 |
 
 - **Time.** HOK-3555 measured about 189M tokens a day on the free tier. The primary arm then
-  takes about 2.8 days, or about 1.9 if scoring has its own allowance. Never project from the
+  takes about 2.8 days, and the pooled runs about 2.9 more: about 5.7 days in all, or about 4.4
+  if scoring has its own allowance. Never project from the
   first hour: the tier allows a burst of about 177M tokens and then throttles.
 - **Tinker cost.** 0 USD. Only the free model ID runs. The server's own name for the model is
   checked before any text is sent.
@@ -227,6 +256,9 @@ scaled by the mean capped prompt (2,622 tokens at 4,000, 5,424 at 16,000).
 The new-PR test runs about six weeks after training. Tinker checkpoints expire after 7 days, and
 HOK-3555's code deleted them after each run. Here:
 
+- The pooled model's weights are the ones carried forward. When more labelled data exists, the
+  next model retrains from the base model on all of it. It does not continue from these weights,
+  so each model's data stays known.
 - The best checkpoint of every run is saved without the 7-day expiry where Tinker allows it, and
   its LoRA weights are also downloaded to the owner's machine under `~/.hokusai-private/hok-3625/`.
 - A download counts only when its checksum is recorded and it loads back for scoring in a short
@@ -252,8 +284,9 @@ HOK-3555's code deleted them after each run. Here:
 
 ## Work before training
 
-1. `prepare` reads the snapshot instead of the HOK-3028 development rows, applies the sampling
-   above, and builds text with the 16,000-token cap.
+1. `prepare` reads the snapshot, and for the pooled model also the HOK-3028 development rows and
+   the slice, removes duplicates, applies the sampling above, and builds text with the
+   16,000-token cap.
 2. Folds give way to one held-out set: training repos and held-out repos, with no cross-fitting
    of the trained model.
 3. `outcome_remote.py` keeps and downloads each run's best checkpoint.
@@ -271,3 +304,6 @@ HOK-3555's code deleted them after each run. Here:
   because the classical-model check above put the standard error of G at 4.8 points at 2.5%.
   No trained or frontier score exists yet. The issue's time estimate of about 2 days becomes
   about 2.8, because of the larger held-out sample.
+- **2026-12-11, the pooled model was added, before any training.** HOK-3555's checkpoints were
+  deleted after scoring, as designed, so nothing trained carries over. Its data does. The owner
+  chose to add 3 pooled runs on all sources. The 176-repo curve stays the main test.
