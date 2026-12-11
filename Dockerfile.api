@@ -3,18 +3,22 @@ FROM python:3.11-slim
 WORKDIR /app
 
 # Install system dependencies
+# git: Rework Risk live scoring reads PR history from blobless clones (HOK-3643).
 RUN apt-get update && apt-get install -y \
     curl \
     gcc \
+    git \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements
 COPY requirements.txt .
 COPY requirements-api.txt .
+COPY requirements-arbiter.txt .
 
 # Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 RUN pip install --no-cache-dir -r requirements-api.txt
+RUN pip install --no-cache-dir -r requirements-arbiter.txt
 RUN pip install --no-cache-dir awscli
 RUN python -m spacy download en_core_web_sm
 

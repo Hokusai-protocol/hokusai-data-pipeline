@@ -1,9 +1,9 @@
-# Extra pins for the Rework Risk gate's arm 3 (HOK-3027), which calls the Anthropic API.
-# Install on top of requirements.txt:
+# Extra pins for the Rework Risk reader, which calls the Anthropic API: the gate's arm 3
+# (HOK-3027) and live scoring in the API image (HOK-3643). Install on top of requirements.txt:
 #
 #    pip install -r requirements.txt -r requirements-arbiter.txt
 #
-# Kept out of requirements-all.in so the service images do not carry it.
+# Kept out of requirements-all.in; Dockerfile.api installs it as its own layer.
 anthropic==2.8.0
 docstring-parser==0.17.0
     # via anthropic
