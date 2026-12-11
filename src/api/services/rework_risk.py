@@ -1,0 +1,604 @@
+# ruff: noqa: ANN101, ANN102 - self and cls need no annotation
+"""Rework Risk live scoring: requests, the score job and billing (HOK-3643).
+
+A request names a public PR and, optionally, the head the caller expects.
+
+1. The PR is resolved once: its visibility is checked before any text is read,
+   and its current head is pinned. A different expected head is refused.
+2. The revision (repo, PR, head, model version) maps to one shared score row,
+   so retries and concurrent App and API calls buy one provider read.
+3. The caller's usage is reserved with the auth service, per payer and
+   revision (``subject_key``), so a caller who asks twice pays once.
+4. A worker scores the revision, then commits each waiting reservation for a
+   score and releases it for an abstention or a failure.
+
+The caller polls ``GET /api/v1/models/rework-risk/scores/{inference_log_id}``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import and_, or_, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from src.api.models.rework_risk_score import ReworkRiskScore, ReworkRiskScoreRequest
+from src.api.services.contributor_logger import ContributorLogger
+from src.api.services.usage_charges import UsageChargeClient, UsageChargeError
+from src.arbiter.rework_live.clones import CloneCache
+from src.arbiter.rework_live.github import SHA_PATTERN, GitHubClient, GitHubError, parse_repo
+from src.arbiter.rework_live.scorer import MODEL_ID, ScoreError, load_live_model, score_revision
+
+logger = logging.getLogger(__name__)
+
+JOB_DEADLINE = timedelta(seconds=float(os.getenv("REWORK_RISK_JOB_DEADLINE_SECONDS", "900")))
+WORKERS = int(os.getenv("REWORK_RISK_WORKERS", "1"))
+MAX_REPO_KB = int(os.getenv("REWORK_RISK_MAX_REPO_KB", "2000000"))
+RETRY_AFTER_SECONDS = 5
+TERMINAL = ("scored", "abstained")
+ENDPOINT = "/api/v1/models/rework-risk/predict"
+
+
+class ReworkRiskError(Exception):
+    """A request that cannot be served. Rendered as ``{"error", "message", ...details}``."""
+
+    def __init__(self, status: int, error: str, message: str, **details: Any) -> None:
+        super().__init__(error)
+        self.status = status
+        self.error = error
+        self.message = message
+        self.details = details
+
+    def body(self) -> dict[str, Any]:
+        return {"error": self.error, "message": self.message, **self.details}
+
+
+_GITHUB_ERRORS: dict[str, tuple[int, str]] = {
+    "private_repository": (403, "Private repositories are not supported in this release"),
+    "not_found": (404, "Repository or pull request not found"),
+    "github_timeout": (504, "GitHub did not answer in time; retry"),
+    "github_unavailable": (503, "GitHub is unavailable; retry"),
+    "github_rate_limited": (503, "GitHub rate limit reached; retry later"),
+    "github_unconfigured": (503, "Rework Risk scoring is not configured"),
+    "github_error": (502, "GitHub returned an unexpected answer"),
+}
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _subject_key(repo: str, pr_number: int, head_sha: str, model_version: str) -> str:
+    return f"github:{repo.lower()}#{pr_number}@{head_sha}:{model_version}"
+
+
+@dataclass(frozen=True)
+class ScoreInput:
+    """A validated request: the PR and, optionally, the head the caller expects."""
+
+    repo: str
+    pr_number: int
+    expected_head_sha: str | None = None
+
+
+def parse_inputs(inputs: dict[str, Any]) -> ScoreInput:
+    """Validate the typed input: a public ``owner/name``, a PR number, an optional head."""
+    allowed = {"repo", "pr_number", "expected_head_sha"}
+    unknown = sorted(set(inputs) - allowed)
+    if unknown:
+        raise ReworkRiskError(422, "unsupported_input", "Unknown input fields", fields=unknown)
+    repo = inputs.get("repo")
+    number = inputs.get("pr_number")
+    expected = inputs.get("expected_head_sha")
+    try:
+        parse_repo(repo if isinstance(repo, str) else "")
+    except ValueError:
+        raise ReworkRiskError(
+            422, "unsupported_input", "repo must be a GitHub owner/name"
+        ) from None
+    if isinstance(number, bool) or not isinstance(number, int) or not 0 < number < 10**9:
+        raise ReworkRiskError(422, "unsupported_input", "pr_number must be a positive integer")
+    if expected is not None and (
+        not isinstance(expected, str) or not SHA_PATTERN.fullmatch(expected.lower())
+    ):
+        raise ReworkRiskError(422, "unsupported_input", "expected_head_sha must be a 40-hex SHA")
+    return ScoreInput(repo, number, expected.lower() if expected else None)
+
+
+class ReworkRiskService:
+    """Own the score queue for one process."""
+
+    def __init__(
+        self,
+        *,
+        session_factory: Callable[[], Session] | None = None,
+        github: GitHubClient | None = None,
+        billing: UsageChargeClient | None = None,
+        clones: CloneCache | None = None,
+        scorer: Callable[..., Any] = score_revision,
+        model_loader: Callable[[], Any] = load_live_model,
+        contributor_logger: ContributorLogger | None = None,
+    ) -> None:
+        self._logger = contributor_logger or ContributorLogger()
+        self._session_factory = session_factory
+        self.github = github or GitHubClient()
+        self.billing = billing or UsageChargeClient.from_env(timeout=10.0)
+        self.clones = clones or CloneCache()
+        self._scorer = scorer
+        self._model_loader = model_loader
+        self._queue: asyncio.Queue[UUID] | None = None
+        self._workers: list[asyncio.Task] = []
+
+    # ------------------------------------------------------------------ sessions
+
+    def _session(self) -> Session:
+        factory = self._session_factory or self._logger._get_session_factory()
+        if factory is None:
+            raise ReworkRiskError(503, "storage_unavailable", "Score storage is unavailable")
+        return factory()
+
+    async def _db(self, function: Callable[[Session], Any]) -> Any:
+        def run() -> Any:
+            session = self._session()
+            try:
+                return function(session)
+            finally:
+                session.close()
+
+        return await asyncio.to_thread(run)
+
+    # ------------------------------------------------------------------ requests
+
+    async def request_score(
+        self,
+        inputs: dict[str, Any],
+        *,
+        api_key_id: str,
+        user_id: str | None,
+        options: dict[str, Any] | None = None,
+    ) -> tuple[int, dict[str, Any]]:
+        """Return (HTTP status, body): 200 with a result, or 202 while it is computed."""
+        wanted = parse_inputs(inputs)
+        try:
+            model = self._model_loader()
+        except ScoreError:
+            raise ReworkRiskError(
+                503, "model_unavailable", "The Rework Risk model is not loaded"
+            ) from None
+        pinned_version = (options or {}).get("model_version")
+        if pinned_version is not None and pinned_version != model.version:
+            raise ReworkRiskError(
+                409,
+                "model_version_unavailable",
+                "Only the current model version is served",
+                model_version=model.version,
+            )
+        if not self.billing.configured:
+            raise ReworkRiskError(503, "billing_unavailable", "Billing is not configured")
+        try:
+            resolved = await self.github.resolve_pr(wanted.repo, wanted.pr_number)
+        except GitHubError as error:
+            status, message = _GITHUB_ERRORS.get(error.code, (502, "GitHub read failed"))
+            raise ReworkRiskError(status, error.code, message) from None
+        if resolved.state != "OPEN":
+            raise ReworkRiskError(422, "pr_not_open", "Only open pull requests are scored")
+        if resolved.disk_usage_kb is not None and resolved.disk_usage_kb > MAX_REPO_KB:
+            raise ReworkRiskError(
+                422, "repository_too_large", "This repository is too large for live scoring"
+            )
+        if wanted.expected_head_sha and wanted.expected_head_sha != resolved.head_sha:
+            raise ReworkRiskError(
+                409,
+                "head_sha_mismatch",
+                "The pull request head is not the expected SHA",
+                expected_head_sha=wanted.expected_head_sha,
+                current_head_sha=resolved.head_sha,
+            )
+
+        score = await self._db(
+            lambda s: _get_or_create_score(s, resolved.repo, resolved.pr_number,
+                                           resolved.head_sha, model.version)
+        )  # fmt: skip
+        request_id = uuid4()
+        charge = await self._authorize(request_id, api_key_id, resolved, model.version)
+        status = await self._db(
+            lambda s: _add_request(s, request_id, score.id, api_key_id, user_id, charge)
+        )
+        if status in TERMINAL:
+            await self._settle(score.id)
+        elif status == "failed":
+            await self._settle(score.id)
+            row = await self._db(lambda s: s.get(ReworkRiskScore, score.id))
+            raise ReworkRiskError(
+                502, row.error_code or "score_failed", "Scoring this revision failed"
+            )
+        else:
+            self.enqueue(score.id)
+        return await self.read_request(request_id, api_key_id)
+
+    async def _authorize(
+        self, request_id: UUID, api_key_id: str, resolved: Any, model_version: str
+    ) -> dict[str, Any]:
+        try:
+            return await self.billing.authorize(
+                model_id=MODEL_ID,
+                idempotency_key=f"{request_id}:authorize",
+                request_id=str(request_id),
+                api_key_id=api_key_id,
+                subject_key=_subject_key(
+                    resolved.repo, resolved.pr_number, resolved.head_sha, model_version
+                ),
+                repo_key=resolved.repo.lower(),
+                pr_key=f"{resolved.repo.lower()}#{resolved.pr_number}",
+                model_version=model_version,
+                endpoint=ENDPOINT,
+                expires_in_seconds=int(JOB_DEADLINE.total_seconds()) + 300,
+            )
+        except UsageChargeError as error:
+            status = error.status_code if 400 <= error.status_code < 500 else 503
+            raise ReworkRiskError(
+                status, error.error, error.message, retryable=error.retryable
+            ) from None
+
+    async def read_request(self, request_id: UUID, api_key_id: str) -> tuple[int, dict[str, Any]]:
+        def read(session: Session) -> tuple[ReworkRiskScoreRequest, ReworkRiskScore] | None:
+            request = session.get(ReworkRiskScoreRequest, request_id)
+            if request is None or request.api_key_id != api_key_id:
+                return None
+            return request, session.get(ReworkRiskScore, request.score_id)
+
+        found = await self._db(read)
+        if found is None:
+            raise ReworkRiskError(404, "score_not_found", "No such score request for this key")
+        request, score = found
+        body: dict[str, Any] = {
+            "model_id": MODEL_ID,
+            "inference_log_id": str(request.id),
+            "status": score.status,
+            "repo": score.repo,
+            "pr_number": score.pr_number,
+            "head_sha": score.head_sha,
+            "model_version": score.model_version,
+        }
+        if score.status in TERMINAL:
+            body["result"] = score.result
+            return 200, body
+        if score.status == "failed" and not score.retryable:
+            body["error"] = score.error_code
+            return 200, body
+        body.update(
+            {
+                "status": "pending",
+                "poll_url": f"/api/v1/models/{MODEL_ID}/scores/{request.id}",
+                "retry_after_seconds": RETRY_AFTER_SECONDS,
+            }
+        )
+        if score.status == "failed":
+            body["last_error"] = score.error_code
+        return 202, body
+
+    # ------------------------------------------------------------------ worker
+
+    def start(self) -> None:
+        if self._queue is not None:
+            return
+        self._queue = asyncio.Queue()
+        self._workers = [asyncio.create_task(self._work()) for _ in range(WORKERS)]
+        asyncio.create_task(self._resume())
+
+    async def stop(self) -> None:
+        for task in self._workers:
+            task.cancel()
+        self._workers = []
+        self._queue = None
+
+    def enqueue(self, score_id: UUID) -> None:
+        if self._queue is None:
+            self.start()
+        if self._queue is not None:
+            self._queue.put_nowait(score_id)
+
+    async def _resume(self) -> None:
+        """Requeue scores that a previous process left pending or running."""
+        try:
+            ids = await self._db(
+                lambda s: [
+                    row.id
+                    for row in s.query(ReworkRiskScore.id).filter(
+                        ReworkRiskScore.status.in_(("pending", "running"))
+                    )
+                ]
+            )
+        except Exception:  # noqa: BLE001 - a cold start without storage just skips this
+            logger.warning("rework risk: could not resume pending scores")
+            return
+        for score_id in ids:
+            self.enqueue(score_id)
+
+    async def _work(self) -> None:
+        queue = self._queue
+        while queue is not None:
+            score_id = await queue.get()
+            try:
+                await self.run_score(score_id)
+            except Exception:  # noqa: BLE001 - one bad score must not stop the worker
+                logger.exception(
+                    "rework risk: score job crashed", extra={"score_id": str(score_id)}
+                )
+            finally:
+                queue.task_done()
+
+    async def run_score(self, score_id: UUID) -> None:
+        claimed = await self._db(lambda s: _claim(s, score_id))
+        if claimed is None:
+            return
+        started = time.perf_counter()
+        try:
+            resolved = await self.github.resolve_pr(claimed.repo, claimed.pr_number)
+            if resolved.head_sha != claimed.head_sha:
+                raise ScoreError("head_moved", retryable=False)
+            evidence = await self.github.capture_evidence(resolved)
+            outcome = await asyncio.wait_for(
+                asyncio.to_thread(
+                    self._scorer,
+                    resolved,
+                    evidence,
+                    as_of=claimed.as_of,
+                    clones=self.clones,
+                ),
+                timeout=JOB_DEADLINE.total_seconds(),
+            )
+        except (GitHubError, ScoreError) as error:
+            # head_moved from GitHub means the head changed after this job was queued.
+            code, retryable = error.code, error.retryable and error.code != "head_moved"
+            await self._db(lambda s: _fail(s, score_id, code, retryable))
+        except asyncio.TimeoutError:
+            await self._db(lambda s: _fail(s, score_id, "score_timeout", True))
+        else:
+            latency = int((time.perf_counter() - started) * 1000)
+            await self._db(lambda s: _finish(s, score_id, outcome, latency))
+            logger.info(
+                "rework risk scored",
+                extra={
+                    "score_id": str(score_id),
+                    "status": outcome.result["score_status"],
+                    "latency_ms": latency,
+                    "provider_cost_usd": outcome.provider_cost_usd,
+                    **{f"stage_{k}": v for k, v in outcome.timings_ms.items()},
+                },
+            )
+        await self._settle(score_id)
+
+    # ------------------------------------------------------------------ billing
+
+    async def _settle(self, score_id: UUID) -> None:
+        """Commit reservations for a score; release them for an abstention or a failure.
+
+        Every request still unsettled is closed here, and each one that has a
+        result gets its own inference log under its ``inference_log_id``.
+        """
+        score, waiting = await self._db(lambda s: _waiting(s, score_id))
+        if score.status in ("pending", "running"):
+            return
+        billable = score.status == "scored"
+        for request in waiting:
+            if request.charge_status != "reserved":
+                outcome = request.charge_status or "unbilled"
+                await self._db(lambda s, r=request.id, o=outcome: _mark_settled(s, r, o))
+                if score.status in TERMINAL:
+                    self._log_inference(request, score)
+                continue
+            try:
+                if billable:
+                    await self.billing.commit(
+                        request.charge_id,
+                        idempotency_key=f"{request.id}:commit",
+                        model_version=score.model_version,
+                    )
+                    outcome = "committed"
+                else:
+                    await self.billing.release(
+                        request.charge_id,
+                        idempotency_key=f"{request.id}:release",
+                        reason=score.error_code or "abstained",
+                    )
+                    outcome = "released"
+            except UsageChargeError as error:
+                logger.error(
+                    "rework risk: settling a usage charge failed",
+                    extra={"charge_id": request.charge_id, "error": error.error},
+                )
+                outcome = "settle_failed"
+            await self._db(lambda s, r=request.id, o=outcome: _mark_settled(s, r, o))
+            if score.status in TERMINAL:
+                self._log_inference(request, score)
+
+    def _log_inference(self, request: ReworkRiskScoreRequest, score: ReworkRiskScore) -> None:
+        self._logger.log_inference(
+            api_token_id=request.api_key_id,
+            model_name=MODEL_ID,
+            model_version=score.model_version,
+            input_payload={
+                "repo": score.repo,
+                "pr_number": score.pr_number,
+                "head_sha": score.head_sha,
+            },
+            output_payload=score.result,
+            trace_metadata={
+                "model_id": MODEL_ID,
+                "score_id": str(score.id),
+                "latency_ms": score.latency_ms,
+                "provider_cost_usd": score.provider_cost_usd,
+            },
+            inference_log_id=request.id,
+        )
+
+
+# ---------------------------------------------------------------------- database steps
+
+
+def _get_or_create_score(
+    session: Session, repo: str, pr_number: int, head_sha: str, model_version: str
+) -> ReworkRiskScore:
+    """Return the revision's shared row. Two requests racing to create it end with one."""
+    revision = {
+        "repo": repo,
+        "pr_number": pr_number,
+        "head_sha": head_sha,
+        "model_version": model_version,
+    }
+    found = session.query(ReworkRiskScore).filter_by(**revision).first()
+    if found is not None:
+        return found
+    session.add(ReworkRiskScore(**revision, status="pending", attempts=0, as_of=_now()))
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+    return session.query(ReworkRiskScore).filter_by(**revision).one()
+
+
+def _add_request(
+    session: Session,
+    request_id: UUID,
+    score_id: UUID,
+    api_key_id: str,
+    user_id: str | None,
+    charge: dict[str, Any],
+) -> str:
+    owner = charge.get("status") == "reserved" and not charge.get("deduplicated")
+    session.add(
+        ReworkRiskScoreRequest(
+            id=request_id,
+            score_id=score_id,
+            api_key_id=api_key_id,
+            user_id=user_id,
+            charge_id=str(charge["id"]) if owner else None,
+            charge_status="reserved" if owner else "not_owner",
+        )
+    )
+    # A retryable failure runs again for a new request.
+    session.execute(
+        update(ReworkRiskScore)
+        .where(
+            ReworkRiskScore.id == score_id,
+            ReworkRiskScore.status == "failed",
+            ReworkRiskScore.retryable.is_(True),
+        )
+        .values(status="pending", updated_at=_now())
+    )
+    session.commit()
+    return session.get(ReworkRiskScore, score_id, populate_existing=True).status
+
+
+def _claim(session: Session, score_id: UUID) -> ReworkRiskScore | None:
+    """Move one score to running, unless another worker holds a live claim."""
+    now = _now()
+    claimed = session.execute(
+        update(ReworkRiskScore)
+        .where(
+            ReworkRiskScore.id == score_id,
+            or_(
+                ReworkRiskScore.status == "pending",
+                and_(
+                    ReworkRiskScore.status == "running",
+                    ReworkRiskScore.started_at < now - JOB_DEADLINE,
+                ),
+            ),
+        )
+        .values(
+            status="running",
+            started_at=now,
+            attempts=ReworkRiskScore.attempts + 1,
+            error_code=None,
+            retryable=None,
+            updated_at=now,
+        )
+        .returning(ReworkRiskScore.id)
+    ).first()
+    session.commit()
+    if claimed is None:
+        return None
+    row = session.get(ReworkRiskScore, score_id, populate_existing=True)
+    session.expunge(row)
+    return row
+
+
+def _fail(session: Session, score_id: UUID, code: str, retryable: bool) -> None:
+    session.execute(
+        update(ReworkRiskScore)
+        .where(ReworkRiskScore.id == score_id)
+        .values(
+            status="failed",
+            error_code=code,
+            retryable=retryable,
+            finished_at=_now(),
+            updated_at=_now(),
+        )
+    )
+    session.commit()
+
+
+def _finish(session: Session, score_id: UUID, outcome: Any, latency_ms: int) -> None:
+    session.execute(
+        update(ReworkRiskScore)
+        .where(ReworkRiskScore.id == score_id)
+        .values(
+            status=outcome.result["score_status"],
+            result=outcome.result,
+            provider_cost_usd=outcome.provider_cost_usd,
+            latency_ms=latency_ms,
+            finished_at=_now(),
+            updated_at=_now(),
+        )
+    )
+    session.commit()
+
+
+def _waiting(
+    session: Session, score_id: UUID
+) -> tuple[ReworkRiskScore, list[ReworkRiskScoreRequest]]:
+    score = session.get(ReworkRiskScore, score_id)
+    waiting = (
+        session.query(ReworkRiskScoreRequest)
+        .filter(
+            ReworkRiskScoreRequest.score_id == score_id,
+            ReworkRiskScoreRequest.settled_at.is_(None),
+        )
+        .all()
+    )
+    for row in (score, *waiting):
+        session.expunge(row)
+    return score, waiting
+
+
+def _mark_settled(session: Session, request_id: UUID, outcome: str) -> None:
+    session.execute(
+        update(ReworkRiskScoreRequest)
+        .where(
+            ReworkRiskScoreRequest.id == request_id,
+            ReworkRiskScoreRequest.settled_at.is_(None),
+        )
+        .values(charge_status=outcome, settled_at=_now())
+    )
+    session.commit()
+
+
+_service: ReworkRiskService | None = None
+
+
+def get_rework_risk_service() -> ReworkRiskService:
+    """Return the process-wide service, which owns the score queue."""
+    global _service
+    if _service is None:
+        _service = ReworkRiskService()
+    return _service

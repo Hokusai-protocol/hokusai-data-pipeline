@@ -126,7 +126,7 @@ async def _mint_queue_monitor_loop() -> None:
 
 _init_sentry()
 
-from src.api.endpoints import contributions, model_serving
+from src.api.endpoints import contributions, model_serving, rework_risk
 from src.api.endpoints.model_registry_entries import MODEL_CONFIGS
 from src.api.middleware.scanner_filter import ScannerFilterMiddleware
 from src.api.middleware.validation_logging import validation_422_exception_handler
@@ -235,6 +235,8 @@ app.include_router(evaluation_schedule.router)
 app.include_router(outcomes.router)
 app.include_router(arbiter_reports.router)
 app.include_router(dataset_arrivals.router)
+# Before model_serving: its /api/v1/models/rework-risk/* routes must win over /{model_id}/*.
+app.include_router(rework_risk.router)
 app.include_router(model_serving.router, tags=["model-serving"])  # Model 21 serving endpoint
 app.include_router(contributions.router)
 app.include_router(contributions.lifecycle_router)
@@ -338,6 +340,9 @@ async def startup_event() -> None:
             extra={"event": "model_30_prewarm_disabled"},
         )
 
+    if rework_risk.enabled():
+        app.state.rework_risk_start_task = asyncio.create_task(_start_rework_risk())
+
     # Initialize database connections, caches, etc.
 
     if os.getenv("ENABLE_MINT_QUEUE_MONITORING", "false").lower() == "true":
@@ -378,6 +383,20 @@ async def startup_event() -> None:
                 await scheduler.start()
         except Exception as e:
             logger.error(f"Failed to start evaluation scheduler: {e}")
+
+
+async def _start_rework_risk() -> None:
+    """Load the Rework Risk model off the event loop, then start its score worker."""
+    from src.api.services.rework_risk import get_rework_risk_service
+    from src.arbiter.rework_live.scorer import ScoreError, load_live_model
+
+    try:
+        model = await asyncio.to_thread(load_live_model)
+        logger.info("rework_risk_model_loaded", extra={"model_version": model.version})
+    except Exception as error:  # noqa: BLE001 - predict answers model_unavailable until loaded
+        code = error.code if isinstance(error, ScoreError) else type(error).__name__
+        logger.error("rework_risk_model_unavailable", extra={"error": code})
+    get_rework_risk_service().start()
 
 
 # Shutdown event
