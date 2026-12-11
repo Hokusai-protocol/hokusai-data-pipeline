@@ -316,3 +316,10 @@ HOK-3555's code deleted them after each run. Here:
   checked by checksum and by reading its safetensors headers. Rows that the snapshot marks as bots are removed, as in HOK-3555. The
   pooled model shares each seed's validation repo with the main curve, and trains on none of
   that repo's rows from any source.
+- **2026-12-11, `prepare` on the real data, before any training.** Every sampled row has a
+  merge-time state (18,618 reused from HOK-3555). The leakage validator passed 28 feature
+  columns. One of the 176 training repos has no positive and drew no negative, so the sample
+  has 175 training repos; after the validation repo, the sizes are 43, 87 and 174 repos. The
+  held-out sample has 3,048 rows and 737 positives in 19 repos, 13 of them counted. The pooled
+  model trains on 187 repos and about 14,500 positives; deduplication removed 237 development
+  positives already in the snapshot.
