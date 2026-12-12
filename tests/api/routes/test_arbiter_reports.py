@@ -129,3 +129,17 @@ def test_withdraw_v2_and_fall_back_to_existing_v1(hosted):
     assert client.post(ARBITER_REPORTS_PATH, json=slug, headers=READ).content == v2
     del s3.objects[bucket, f"arbiter/reports/v2/{slug['org'].lower()}/{slug['repo'].lower()}.json"]
     assert client.post(ARBITER_REPORTS_PATH, json=slug, headers=READ).content == v1
+
+
+def test_accepts_a_large_corpus_report_and_rejects_one_over_the_limit(hosted):
+    client, s3, _ = hosted
+    from src.api.services.arbiter_report_store import MAX_REPORT_BYTES
+
+    body = V2.read_bytes()
+    # The largest corpus report (HOK-3656) is 33 MiB of compact JSON.
+    large = body + b" " * (33 * 1024 * 1024 - len(body))
+    assert client.put(ARBITER_REPORTS_PATH, content=large, headers=WRITE).status_code == 204
+    s3.objects.clear()
+    over = body + b" " * (MAX_REPORT_BYTES + 1 - len(body))
+    assert client.put(ARBITER_REPORTS_PATH, content=over, headers=WRITE).status_code == 413
+    assert s3.objects == {}

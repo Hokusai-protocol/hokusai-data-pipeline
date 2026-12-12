@@ -15,7 +15,7 @@ from jsonschema import Draft202012Validator
 
 SCHEMA_DIR = Path(__file__).resolve().parents[3] / "schema" / "arbiter"
 REPORT_VERSIONS = ("v2", "v1")
-MAX_REPORT_BYTES = 32 * 1024 * 1024
+MAX_REPORT_BYTES = 40 * 1024 * 1024
 
 
 class InvalidArbiterReportError(ValueError):
