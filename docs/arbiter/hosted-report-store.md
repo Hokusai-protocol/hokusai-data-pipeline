@@ -13,6 +13,29 @@ Regenerate pre-#170 artifacts with the SDK report scanner and cached
 Check the regenerated payload with the SDK's `validateArbiterReportV2`
 before staging so the SDK's cross-field invariants are also checked.
 
+## Public PR browser
+
+The site calls `POST /api/v1/arbiter/reports/prs` with its existing upstream token
+after checking that the report row is public. Send `org`, `repo`, and a `query`
+object containing the same filters and page as the site URL. The response is
+one page of up to 20 rows, counts for each view, and merge months for filters.
+The report store builds a versioned compact index in the private S3 bucket on
+upload. Older reports build the same index on first use, with no file moves or
+bulk re-ingestion. Each index is tied to its report revision.
+
+The API looks up public GitHub titles on cache misses. Set the optional
+`GITHUB_PUBLIC_METADATA_TOKEN` on the ECS API task to use one GraphQL request
+per page. The API verifies repository visibility in the GraphQL response.
+Without a token, it uses anonymous public REST requests and returns the PR
+rows even when GitHub withholds titles or rate-limits the lookup.
+
+Roll out the pipeline first. Confirm a service-authenticated lookup for an
+existing v1 and v2 report produces the expected page and a lookup without the
+service token returns 401. After the site rollout, compare the public PR
+browser with the API page for a filtered second page. Check that a private
+report still returns 404 to anonymous viewers and that owners can still see
+the correction controls.
+
 ## Staging configuration and round trip
 
 - Set `ARBITER_UPSTREAM_TOKEN` to the same server-side secret in the site and
