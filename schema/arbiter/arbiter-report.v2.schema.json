@@ -838,7 +838,16 @@
               "agent",
               "not_agent_signal",
               "unknown"
-            ]
+            ],
+            "description": "agent: the PR names a coding agent under public agent attribution protocol 1.0.0, from evidence that existed at merge time; a dependency bot is never an agent. not_agent_signal: no agent signal and the author is known. unknown: anything else; never read as human."
+          },
+          "author_is_bot": {
+            "type": "boolean",
+            "description": "The PR author is a bot account. Optional: absent from reports built before HOK-3681."
+          },
+          "dependency_bot": {
+            "type": "boolean",
+            "description": "The PR author is a dependency-update bot. Optional: absent from reports built before HOK-3681."
           },
           "targets": {
             "type": "array",
