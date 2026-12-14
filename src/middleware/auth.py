@@ -105,6 +105,7 @@ def get_api_key_from_request(request: Request) -> Optional[str]:
 
 
 ARBITER_REPORTS_PATH = "/api/v1/arbiter/reports"
+ARBITER_REPORT_PRS_PATH = f"{ARBITER_REPORTS_PATH}/prs"
 
 
 def _require_arbiter_service_token(request: Request) -> JSONResponse | None:
@@ -657,7 +658,11 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             return response
 
-        if request.url.path == ARBITER_REPORTS_PATH and request.method in {"POST", "PUT"}:
+        if (request.url.path, request.method) in {
+            (ARBITER_REPORTS_PATH, "POST"),
+            (ARBITER_REPORTS_PATH, "PUT"),
+            (ARBITER_REPORT_PRS_PATH, "POST"),
+        }:
             unauthorized = _require_arbiter_service_token(request)
             if unauthorized is not None:
                 return unauthorized
