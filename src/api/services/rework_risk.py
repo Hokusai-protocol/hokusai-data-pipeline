@@ -5,14 +5,18 @@ A request names a public PR and, optionally, the head the caller expects.
 
 1. The PR is resolved once: its visibility is checked before any text is read,
    and its current head is pinned. A different expected head is refused.
-2. The revision (repo, PR, head, model version) maps to one shared score row,
+2. The caller's usage is reserved with the auth service, per payer and
+   revision (``subject_key``), so a caller who asks twice pays once. A refused
+   request stops here and stores nothing.
+3. The revision (repo, PR, head, model version) maps to one shared score row,
    so retries and concurrent App and API calls buy one provider read.
-3. The caller's usage is reserved with the auth service, per payer and
-   revision (``subject_key``), so a caller who asks twice pays once.
 4. A worker scores the revision, then commits each waiting reservation for a
    score and releases it for an abstention or a failure.
 
 The caller polls ``GET /api/v1/models/rework-risk/scores/{inference_log_id}``.
+
+A caller is an API key or a GitHub App installation. Installations are asked
+for by the website with its service token; everything after that is shared.
 """
 
 from __future__ import annotations
@@ -73,6 +77,13 @@ _GITHUB_ERRORS: dict[str, tuple[int, str]] = {
 }
 
 
+def _billing_error(error: UsageChargeError) -> ReworkRiskError:
+    # No status code means the auth service could not be reached.
+    code = error.status_code
+    status = code if code is not None and 400 <= code < 500 else 503
+    return ReworkRiskError(status, error.error, error.message, retryable=error.retryable)
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -112,6 +123,32 @@ def parse_inputs(inputs: dict[str, Any]) -> ScoreInput:
     ):
         raise ReworkRiskError(422, "unsupported_input", "expected_head_sha must be a 40-hex SHA")
     return ScoreInput(repo, number, expected.lower() if expected else None)
+
+
+@dataclass(frozen=True)
+class Caller:
+    """Who asked for a score: an API key, or a GitHub App installation."""
+
+    api_key_id: str | None = None
+    user_id: str | None = None
+    github_installation_id: int | None = None
+
+    def __post_init__(self) -> None:
+        if (self.api_key_id is None) == (self.github_installation_id is None):
+            raise ValueError("A caller is an API key or an installation, not both")
+
+    def asked_for(self, request: ReworkRiskScoreRequest) -> bool:
+        """Return whether this caller made the request, and so may read it."""
+        return (request.api_key_id, request.github_installation_id) == (
+            self.api_key_id,
+            self.github_installation_id,
+        )
+
+    def poll_url(self, request_id: UUID) -> str:
+        base = f"/api/v1/models/{MODEL_ID}"
+        if self.github_installation_id is not None:
+            base += f"/installations/{self.github_installation_id}"
+        return f"{base}/scores/{request_id}"
 
 
 class ReworkRiskService:
@@ -162,8 +199,7 @@ class ReworkRiskService:
         self,
         inputs: dict[str, Any],
         *,
-        api_key_id: str,
-        user_id: str | None,
+        caller: Caller,
         options: dict[str, Any] | None = None,
     ) -> tuple[int, dict[str, Any]]:
         """Return (HTTP status, body): 200 with a result, or 202 while it is computed."""
@@ -204,15 +240,14 @@ class ReworkRiskService:
                 current_head_sha=resolved.head_sha,
             )
 
+        # Reserve first: a refused request must leave no score row behind for a worker to run.
+        request_id = uuid4()
+        charge = await self._authorize(request_id, caller, resolved, model.version)
         score = await self._db(
             lambda s: _get_or_create_score(s, resolved.repo, resolved.pr_number,
                                            resolved.head_sha, model.version)
         )  # fmt: skip
-        request_id = uuid4()
-        charge = await self._authorize(request_id, api_key_id, resolved, model.version)
-        status = await self._db(
-            lambda s: _add_request(s, request_id, score.id, api_key_id, user_id, charge)
-        )
+        status = await self._db(lambda s: _add_request(s, request_id, score.id, caller, charge))
         if status in TERMINAL:
             await self._settle(score.id)
         elif status == "failed":
@@ -223,17 +258,18 @@ class ReworkRiskService:
             )
         else:
             self.enqueue(score.id)
-        return await self.read_request(request_id, api_key_id)
+        return await self.read_request(request_id, caller)
 
     async def _authorize(
-        self, request_id: UUID, api_key_id: str, resolved: Any, model_version: str
+        self, request_id: UUID, caller: Caller, resolved: Any, model_version: str
     ) -> dict[str, Any]:
         try:
             return await self.billing.authorize(
                 model_id=MODEL_ID,
                 idempotency_key=f"{request_id}:authorize",
                 request_id=str(request_id),
-                api_key_id=api_key_id,
+                api_key_id=caller.api_key_id,
+                github_installation_id=caller.github_installation_id,
                 subject_key=_subject_key(
                     resolved.repo, resolved.pr_number, resolved.head_sha, model_version
                 ),
@@ -244,21 +280,18 @@ class ReworkRiskService:
                 expires_in_seconds=int(JOB_DEADLINE.total_seconds()) + 300,
             )
         except UsageChargeError as error:
-            status = error.status_code if 400 <= error.status_code < 500 else 503
-            raise ReworkRiskError(
-                status, error.error, error.message, retryable=error.retryable
-            ) from None
+            raise _billing_error(error) from None
 
-    async def read_request(self, request_id: UUID, api_key_id: str) -> tuple[int, dict[str, Any]]:
+    async def read_request(self, request_id: UUID, caller: Caller) -> tuple[int, dict[str, Any]]:
         def read(session: Session) -> tuple[ReworkRiskScoreRequest, ReworkRiskScore] | None:
             request = session.get(ReworkRiskScoreRequest, request_id)
-            if request is None or request.api_key_id != api_key_id:
+            if request is None or not caller.asked_for(request):
                 return None
             return request, session.get(ReworkRiskScore, request.score_id)
 
         found = await self._db(read)
         if found is None:
-            raise ReworkRiskError(404, "score_not_found", "No such score request for this key")
+            raise ReworkRiskError(404, "score_not_found", "No such score request for this caller")
         request, score = found
         body: dict[str, Any] = {
             "model_id": MODEL_ID,
@@ -278,13 +311,33 @@ class ReworkRiskService:
         body.update(
             {
                 "status": "pending",
-                "poll_url": f"/api/v1/models/{MODEL_ID}/scores/{request.id}",
+                "poll_url": caller.poll_url(request.id),
                 "retry_after_seconds": RETRY_AFTER_SECONDS,
             }
         )
         if score.status == "failed":
             body["last_error"] = score.error_code
         return 202, body
+
+    # ------------------------------------------------------------- installations
+
+    async def set_sponsorship(
+        self, installation_id: int, *, active: bool, account_login: str | None = None
+    ) -> dict[str, Any]:
+        """Enrol an installation in sponsored scoring, or withdraw it.
+
+        The auth service decides who pays. Withdrawing also refuses new scores.
+        """
+        try:
+            if active:
+                link = await self.billing.link_sponsored_installation(
+                    installation_id, account_login=account_login
+                )
+            else:
+                link = await self.billing.deactivate_sponsored_installation(installation_id)
+        except UsageChargeError as error:
+            raise _billing_error(error) from None
+        return {"installation_id": installation_id, "active": bool(link["is_active"])}
 
     # ------------------------------------------------------------------ worker
 
@@ -308,13 +361,23 @@ class ReworkRiskService:
             self._queue.put_nowait(score_id)
 
     async def _resume(self) -> None:
-        """Requeue scores that a previous process left pending or running."""
+        """Requeue scores that a previous process left pending or running.
+
+        Only scores with an unsettled request run: a score nobody reserved usage
+        for would buy a provider read that no charge or cap accounts for.
+        """
         try:
             ids = await self._db(
                 lambda s: [
                     row.id
                     for row in s.query(ReworkRiskScore.id).filter(
-                        ReworkRiskScore.status.in_(("pending", "running"))
+                        ReworkRiskScore.status.in_(("pending", "running")),
+                        s.query(ReworkRiskScoreRequest.id)
+                        .filter(
+                            ReworkRiskScoreRequest.score_id == ReworkRiskScore.id,
+                            ReworkRiskScoreRequest.settled_at.is_(None),
+                        )
+                        .exists(),
                     )
                 ]
             )
@@ -424,7 +487,8 @@ class ReworkRiskService:
 
     def _log_inference(self, request: ReworkRiskScoreRequest, score: ReworkRiskScore) -> None:
         self._logger.log_inference(
-            api_token_id=request.api_key_id,
+            api_token_id=request.api_key_id
+            or f"github_installation:{request.github_installation_id}",
             model_name=MODEL_ID,
             model_version=score.model_version,
             input_payload={
@@ -471,8 +535,7 @@ def _add_request(
     session: Session,
     request_id: UUID,
     score_id: UUID,
-    api_key_id: str,
-    user_id: str | None,
+    caller: Caller,
     charge: dict[str, Any],
 ) -> str:
     owner = charge.get("status") == "reserved" and not charge.get("deduplicated")
@@ -480,8 +543,9 @@ def _add_request(
         ReworkRiskScoreRequest(
             id=request_id,
             score_id=score_id,
-            api_key_id=api_key_id,
-            user_id=user_id,
+            api_key_id=caller.api_key_id,
+            github_installation_id=caller.github_installation_id,
+            user_id=caller.user_id,
             charge_id=str(charge["id"]) if owner else None,
             charge_status="reserved" if owner else "not_owner",
         )

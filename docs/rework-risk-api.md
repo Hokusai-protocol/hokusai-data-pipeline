@@ -140,6 +140,29 @@ The API reads the PR's title, description, commits and diff from GitHub to compu
 stores and logs only identifiers (`repo`, `pr_number`, head SHA), the score and its metadata, never PR
 text.
 
+## GitHub installations (internal)
+
+The website scores PRs for GitHub App installations through these routes. They take
+`REWORK_RISK_SERVICE_TOKEN`, never a customer API key, and answer 503 until it is set.
+
+| Request | Effect |
+|---|---|
+| `PUT /api/v1/models/rework-risk/installations/{id}` | Enrols the installation in sponsored scoring. Optional body: `{"account_login": "acme"}`. Safe to repeat. |
+| `DELETE /api/v1/models/rework-risk/installations/{id}` | Withdraws it after an uninstall. Only an auth admin can undo this, so don't use it to pause. |
+| `POST /api/v1/models/rework-risk/installations/{id}/scores` | Same body, answers and errors as `/predict`. |
+| `GET /api/v1/models/rework-risk/installations/{id}/scores/{inference_log_id}` | Polls a request made for that installation. |
+
+The result is the same shared score the API returns for that head. The auth service decides who
+pays. Besides the errors above, expect:
+
+| Status | `error` | Meaning |
+|---|---|---|
+| 402 | `promotional_budget_exhausted` | The sponsored budget is spent. |
+| 404 | `installation_not_linked` | Enrol the installation first. |
+| 409 | `installation_inactive` | It was withdrawn. An admin must restore it. |
+| 409 | `sponsored_usage_disabled` | Sponsored scoring is turned off. |
+| 429 | `usage_cap_reached`, `provider_spend_cap_reached` | A usage cap is full. |
+
 ## Operations
 
 - **Rollback.** Set `REWORK_RISK_ENABLED=false` on the API service. The route then answers like an
@@ -148,6 +171,7 @@ text.
   - `REWORK_RISK_GITHUB_TOKEN`: a read-only token for public data.
   - `ANTHROPIC_API_KEY`: the reader.
   - `REWORK_RISK_MODEL_S3_URI` and `REWORK_RISK_MODEL_SHA256`: the fitted model artifact.
+  - `REWORK_RISK_SERVICE_TOKEN` (optional): the website's token for the installation routes.
   - `REWORK_RISK_CLONE_ROOT` (optional): the clone cache.
 - **Billing profile.** The auth service must have a `rework-risk` pricing row before the route is
   enabled (`POST /api/v1/admin/model-pricing`), with:

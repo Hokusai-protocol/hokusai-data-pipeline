@@ -9,6 +9,9 @@ and answers 200 with a result, or 202 with ``inference_log_id`` and a
 ``poll_url`` while the revision is scored. ``GET .../scores/{inference_log_id}``
 returns the same body for the key that asked.
 
+``/installations/{installation_id}/scores`` is the same request made for a GitHub
+App installation. Only the website calls it, with ``REWORK_RISK_SERVICE_TOKEN``.
+
 The route is mounted before the generic ``/{model_id}/predict`` so it wins for
 this model id. With ``REWORK_RISK_ENABLED`` unset it answers as an unknown
 model, which is the rollback switch.
@@ -17,20 +20,21 @@ model, which is the rollback switch.
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.services.rework_risk import (
     RETRY_AFTER_SECONDS,
+    Caller,
     ReworkRiskError,
     get_rework_risk_service,
 )
 from src.arbiter.rework_live.scorer import MODEL_ID
-from src.middleware.auth import require_auth
+from src.middleware.auth import REWORK_RISK_SERVICE_CALLER, require_auth
 
 router = APIRouter(prefix=f"/api/v1/models/{MODEL_ID}", tags=["model-serving"])
 
@@ -78,8 +82,7 @@ async def predict_rework_risk(
     try:
         status, body = await get_rework_risk_service().request_score(
             payload.inputs,
-            api_key_id=str(api_key_id),
-            user_id=auth.get("user_id"),
+            caller=Caller(api_key_id=str(api_key_id), user_id=auth.get("user_id")),
             options=payload.options,
         )
     except ReworkRiskError as error:
@@ -97,7 +100,98 @@ async def get_rework_risk_score(
         return _disabled()
     try:
         status, body = await get_rework_risk_service().read_request(
-            inference_log_id, str(auth.get("api_key_id") or "")
+            inference_log_id, Caller(api_key_id=str(auth.get("api_key_id") or ""))
+        )
+    except ReworkRiskError as error:
+        return _error(error)
+    return _render(status, body)
+
+
+# ------------------------------------------------------------- GitHub installations
+
+
+def require_installation_service(request: Request) -> None:
+    """Refuse anything the middleware did not authenticate with the service token.
+
+    An API key must never reach these routes: they act for any installation.
+    """
+    if getattr(request.state, "service_caller", None) != REWORK_RISK_SERVICE_CALLER:
+        raise HTTPException(status_code=401, detail="Rework Risk service token required")
+
+
+installations = APIRouter(
+    prefix=f"/api/v1/models/{MODEL_ID}/installations/{{installation_id}}",
+    tags=["model-serving"],
+    dependencies=[Depends(require_installation_service)],
+    include_in_schema=False,
+)
+
+InstallationId = Annotated[int, Path(gt=0, lt=2**63)]
+
+
+class InstallationLink(BaseModel):
+    """What the website knows about the installation. Who pays is not its choice."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    account_login: str | None = Field(default=None, min_length=1, max_length=255)
+
+
+@installations.put("")
+async def enrol_installation(
+    installation_id: InstallationId, payload: InstallationLink
+) -> JSONResponse:
+    """Enrol an installation in Hokusai-sponsored scoring. Safe to repeat."""
+    return await _set_sponsorship(installation_id, True, payload.account_login)
+
+
+@installations.delete("")
+async def withdraw_installation(installation_id: InstallationId) -> JSONResponse:
+    """Stop sponsoring an installation after an uninstall. Only an auth admin can undo it."""
+    return await _set_sponsorship(installation_id, False)
+
+
+async def _set_sponsorship(
+    installation_id: int, active: bool, account_login: str | None = None
+) -> JSONResponse:
+    # Works with scoring turned off, so an uninstall is never lost.
+    try:
+        body = await get_rework_risk_service().set_sponsorship(
+            installation_id, active=active, account_login=account_login
+        )
+    except ReworkRiskError as error:
+        return _error(error)
+    return _render(200, body)
+
+
+@installations.post("/scores")
+async def score_for_installation(
+    installation_id: InstallationId, payload: ReworkRiskRequest
+) -> JSONResponse:
+    """Score an open public PR for an installation, as ``/predict`` does for a key."""
+    if not enabled():
+        return _disabled()
+    try:
+        status, body = await get_rework_risk_service().request_score(
+            payload.inputs,
+            caller=Caller(github_installation_id=installation_id),
+            options=payload.options,
+        )
+    except ReworkRiskError as error:
+        return _error(error)
+    return _render(status, body)
+
+
+@installations.get("/scores/{inference_log_id}")
+async def get_installation_score(
+    installation_id: InstallationId, inference_log_id: UUID
+) -> JSONResponse:
+    """Return a score request made for the same installation."""
+    if not enabled():
+        return _disabled()
+    try:
+        status, body = await get_rework_risk_service().read_request(
+            inference_log_id, Caller(github_installation_id=installation_id)
         )
     except ReworkRiskError as error:
         return _error(error)

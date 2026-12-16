@@ -1,8 +1,8 @@
 """Rework Risk live scores and the requests that asked for them (HOK-3643).
 
 A score is shared: one row per repository, PR, pinned head and model version,
-whoever asked. A request is per caller: who asked, under which key, and the
-usage charge that bills them. Keeping the two apart lets the App and the API
+whoever asked. A request is per caller: the API key or GitHub App installation
+that asked, and the usage charge that bills them. Keeping the two apart lets the App and the API
 reuse one provider read while each caller is authorized and charged on its own.
 
 Rows hold identifiers, statuses and the allowlisted result only: no PR text.
@@ -13,7 +13,18 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, Uuid
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+    Uuid,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -66,13 +77,23 @@ class ReworkRiskScoreRequest(Base):
     """One caller's request for a score, and the usage charge that bills it."""
 
     __tablename__ = "rework_risk_score_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "(api_key_id IS NULL) <> (github_installation_id IS NULL)",
+            name="ck_rework_risk_score_requests_one_caller",
+        ),
+    )
 
     # Also the inference_log_id returned to the caller.
     id: Mapped[str] = mapped_column(Uuid, primary_key=True, default=uuid4)
     score_id: Mapped[str] = mapped_column(
         Uuid, ForeignKey("rework_risk_scores.id"), nullable=False, index=True
     )
-    api_key_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    # Exactly one of these two says who asked.
+    api_key_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    github_installation_id: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True, index=True
+    )
     user_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     charge_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # reserved | committed | released | not_owner | unbilled | settle_failed
