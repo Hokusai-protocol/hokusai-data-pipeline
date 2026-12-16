@@ -175,6 +175,27 @@ class UsageChargeClient:
             body["reason"] = reason[:255]
         return await self._request("POST", f"/usage-charges/{charge_id}/release", body)
 
+    async def link_sponsored_installation(
+        self,  # noqa: ANN101
+        installation_id: int,
+        *,
+        account_login: str | None = None,
+    ) -> dict[str, Any]:
+        """Enrol a GitHub App installation in Hokusai-sponsored usage. Idempotent."""
+        body = {} if account_login is None else {"account_login": account_login}
+        return await self._request("PUT", _sponsorship_path(installation_id), body)
+
+    async def deactivate_sponsored_installation(
+        self,  # noqa: ANN101
+        installation_id: int,
+    ) -> dict[str, Any]:
+        """Stop sponsoring an installation. Only an auth admin can undo it."""
+        return await self._request("DELETE", _sponsorship_path(installation_id))
+
+
+def _sponsorship_path(installation_id: int) -> str:
+    return f"/usage-charges/installations/{installation_id}/sponsorship"
+
 
 def _error_from_response(response: httpx.Response) -> UsageChargeError:
     try:

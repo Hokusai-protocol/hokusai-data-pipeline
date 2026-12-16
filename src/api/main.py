@@ -237,6 +237,7 @@ app.include_router(arbiter_reports.router)
 app.include_router(dataset_arrivals.router)
 # Before model_serving: its /api/v1/models/rework-risk/* routes must win over /{model_id}/*.
 app.include_router(rework_risk.router)
+app.include_router(rework_risk.installations)
 app.include_router(model_serving.router, tags=["model-serving"])  # Model 21 serving endpoint
 app.include_router(contributions.router)
 app.include_router(contributions.lifecycle_router)
