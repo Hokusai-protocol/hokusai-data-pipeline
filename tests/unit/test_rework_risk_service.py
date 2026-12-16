@@ -304,6 +304,49 @@ def test_closed_pr_and_missing_model_and_billing_errors(env):
     assert error.value.status == 503
 
 
+def test_a_refused_request_leaves_nothing_to_score_after_a_restart(env):
+    service, _, billing, _, _, factory = env
+    billing.error = UsageChargeError(429, "usage_cap_exceeded", "Cap reached")
+    with pytest.raises(ReworkRiskError) as error:
+        run(service.request_score(INPUTS, api_key_id="k1", user_id=None))
+    assert (error.value.status, error.value.error) == (429, "usage_cap_exceeded")
+    assert score_ids(factory) == []
+
+
+def test_resume_queues_only_scores_someone_is_waiting_for(env):
+    service, *_, factory = env
+    run(service.request_score(INPUTS, api_key_id="k1", user_id=None))
+    waited_for = score_ids(factory)
+    with factory() as session:
+        # Left by a request refused before billing ran first, or by a crash mid-request.
+        session.add(
+            ReworkRiskScore(
+                repo="octo/hello",
+                pr_number=6,
+                head_sha="c" * 40,
+                model_version=FakeModel.version,
+                status="pending",
+                as_of=service_module._now(),
+            )
+        )
+        session.commit()
+    queued: list = []
+    service.enqueue = queued.append
+    run(service._resume())
+    assert queued == waited_for
+
+
+@pytest.mark.parametrize("status_code", [None, 500, 503])
+def test_an_auth_outage_is_a_retryable_503(env, status_code):
+    service, _, billing, _, _, factory = env
+    billing.error = UsageChargeError(status_code, "usage_charge_unreachable", "down")
+    with pytest.raises(ReworkRiskError) as error:
+        run(service.request_score(INPUTS, api_key_id="k1", user_id=None))
+    assert (error.value.status, error.value.error) == (503, "usage_charge_unreachable")
+    assert error.value.details["retryable"] is True
+    assert score_ids(factory) == []
+
+
 def test_another_key_cannot_read_a_score(env):
     service, *_rest, factory = env
     _, body = run(service.request_score(INPUTS, api_key_id="k1", user_id=None))
