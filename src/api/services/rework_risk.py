@@ -5,10 +5,11 @@ A request names a public PR and, optionally, the head the caller expects.
 
 1. The PR is resolved once: its visibility is checked before any text is read,
    and its current head is pinned. A different expected head is refused.
-2. The revision (repo, PR, head, model version) maps to one shared score row,
+2. The caller's usage is reserved with the auth service, per payer and
+   revision (``subject_key``), so a caller who asks twice pays once. A refused
+   request stops here and stores nothing.
+3. The revision (repo, PR, head, model version) maps to one shared score row,
    so retries and concurrent App and API calls buy one provider read.
-3. The caller's usage is reserved with the auth service, per payer and
-   revision (``subject_key``), so a caller who asks twice pays once.
 4. A worker scores the revision, then commits each waiting reservation for a
    score and releases it for an abstention or a failure.
 
@@ -204,12 +205,13 @@ class ReworkRiskService:
                 current_head_sha=resolved.head_sha,
             )
 
+        # Reserve first: a refused request must leave no score row behind for a worker to run.
+        request_id = uuid4()
+        charge = await self._authorize(request_id, api_key_id, resolved, model.version)
         score = await self._db(
             lambda s: _get_or_create_score(s, resolved.repo, resolved.pr_number,
                                            resolved.head_sha, model.version)
         )  # fmt: skip
-        request_id = uuid4()
-        charge = await self._authorize(request_id, api_key_id, resolved, model.version)
         status = await self._db(
             lambda s: _add_request(s, request_id, score.id, api_key_id, user_id, charge)
         )
@@ -244,7 +246,9 @@ class ReworkRiskService:
                 expires_in_seconds=int(JOB_DEADLINE.total_seconds()) + 300,
             )
         except UsageChargeError as error:
-            status = error.status_code if 400 <= error.status_code < 500 else 503
+            # No status code means the auth service could not be reached.
+            code = error.status_code
+            status = code if code is not None and 400 <= code < 500 else 503
             raise ReworkRiskError(
                 status, error.error, error.message, retryable=error.retryable
             ) from None
@@ -308,13 +312,23 @@ class ReworkRiskService:
             self._queue.put_nowait(score_id)
 
     async def _resume(self) -> None:
-        """Requeue scores that a previous process left pending or running."""
+        """Requeue scores that a previous process left pending or running.
+
+        Only scores with an unsettled request run: a score nobody reserved usage
+        for would buy a provider read that no charge or cap accounts for.
+        """
         try:
             ids = await self._db(
                 lambda s: [
                     row.id
                     for row in s.query(ReworkRiskScore.id).filter(
-                        ReworkRiskScore.status.in_(("pending", "running"))
+                        ReworkRiskScore.status.in_(("pending", "running")),
+                        s.query(ReworkRiskScoreRequest.id)
+                        .filter(
+                            ReworkRiskScoreRequest.score_id == ReworkRiskScore.id,
+                            ReworkRiskScoreRequest.settled_at.is_(None),
+                        )
+                        .exists(),
                     )
                 ]
             )
