@@ -130,6 +130,35 @@ def _require_arbiter_service_token(request: Request) -> JSONResponse | None:
     return None
 
 
+_REWORK_RISK_INSTALLATIONS_PATH = "/api/v1/models/rework-risk/installations"
+REWORK_RISK_SERVICE_CALLER = "rework-risk-installations"
+
+
+def _is_rework_risk_installation_request(request: Request) -> bool:
+    path = request.url.path
+    return path == _REWORK_RISK_INSTALLATIONS_PATH or path.startswith(
+        f"{_REWORK_RISK_INSTALLATIONS_PATH}/"
+    )
+
+
+def _require_rework_risk_service_token(request: Request) -> JSONResponse | None:
+    """Authenticate the website, the only caller that may act for an installation."""
+    expected = os.getenv("REWORK_RISK_SERVICE_TOKEN", "").strip()
+    if not expected:
+        return JSONResponse(
+            status_code=503, content={"detail": "Rework Risk installations are not configured"}
+        )
+    presented = request.headers.get("authorization", "")
+    if not compare_digest(presented.encode(), f"Bearer {expected}".encode()):
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Rework Risk service token required"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    request.state.service_caller = REWORK_RISK_SERVICE_CALLER
+    return None
+
+
 class APIKeyAuthMiddleware(BaseHTTPMiddleware):
     """Middleware for API key authentication using external auth service."""
 
@@ -664,6 +693,12 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
             (ARBITER_REPORT_PRS_PATH, "POST"),
         }:
             unauthorized = _require_arbiter_service_token(request)
+            if unauthorized is not None:
+                return unauthorized
+            return await call_next(request)
+
+        if _is_rework_risk_installation_request(request):
+            unauthorized = _require_rework_risk_service_token(request)
             if unauthorized is not None:
                 return unauthorized
             return await call_next(request)
