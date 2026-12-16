@@ -327,3 +327,4 @@ HOK-3555's code deleted them after each run. Here:
   held-out rows were answered through the Batches API for 70.77 USD, 29% above the 55 USD
   estimate. 179.23 USD of the cap is left for the new-PR set. At this price per row, the new-PR
   set's negative share must be fixed so that its expected spend stays under that.
+- **2026-12-16, held-out result.** Scored once; see [the result](hok-3625-held-out-result.md). RISING under both rules; pooled model level with the frontier reader (UNCLEAR by the gap rule); stack adds nothing.
