@@ -43,7 +43,8 @@ async def watched_prompt(
 
     def build() -> Prompt:
         with clones.locked(resolved.repo) as git_dir:
-            clones.refresh(resolved.repo, git_dir, resolved.default_branch, resolved.pr_number)
+            # The base commit is an ancestor of the head, so no other branch is needed.
+            clones.refresh(resolved.repo, git_dir, (resolved.default_branch,), resolved.pr_number)
             clones.prefetch_diff(git_dir, item["base_sha"], item["head_sha"])
             built = change_state(
                 item["repo"], evidence, item["as_of"], git_dir, item["base_sha"], item["head_sha"]

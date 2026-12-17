@@ -5,9 +5,10 @@ The file at ``REWORK_RISK_MODEL_S3_URI`` chooses the model. A ``.json`` manifest
 fine-tuned model on Tinker (``fine_tuned``, HOK-3719). A ``.joblib`` artifact is the fitted
 ``rework-risk/0.2.0``, kept for rollback.
 
-Both fetch the default branch and the PR head into the warm clone. The head must still be
-the one resolved, or the score is refused as ``head_moved``. The diff runs from the merge
-base to the head, which is what a squash merge lands.
+Both fetch the default branch, the PR's base branch and the PR head into the warm clone.
+The head must still be the one resolved, or the score is refused as ``head_moved``. The diff
+runs from the merge base with the PR's base branch to the head, which is what a squash merge
+lands.
 
 The fine-tuned model reads the title, description and diff, and nothing else.
 
@@ -224,14 +225,22 @@ def _read_reader(state: dict[str, Any], client_factory: Any) -> tuple[dict | Non
 def _fetch(resolved: ResolvedPr, clones: CloneCache, git_dir: Path) -> tuple[str, str | None]:
     """Fetch the revision. Return the default branch's tip and the merge base, if there is one."""
     try:
-        clones.refresh(resolved.repo, git_dir, resolved.default_branch, resolved.pr_number)
+        clones.refresh(
+            resolved.repo,
+            git_dir,
+            (resolved.default_branch, resolved.base_ref),
+            resolved.pr_number,
+        )
         head = clones.rev(git_dir, f"refs/pull/{resolved.pr_number}/head")
         tip = clones.rev(git_dir, f"refs/heads/{resolved.default_branch}")
+        target = clones.rev(git_dir, f"refs/heads/{resolved.base_ref}")
     except CloneError as error:
         raise ScoreError(error.code, retryable=error.retryable) from None
     if head != resolved.head_sha:
         raise ScoreError("head_moved", retryable=True)
-    base = clones.merge_base(git_dir, tip, head)
+    # Not the default branch: a PR into an integration branch would then also
+    # carry everything on that branch that the default branch doesn't have yet.
+    base = clones.merge_base(git_dir, target, head)
     if base is not None:
         clones.prefetch_diff(git_dir, base, head)
     return tip, base
