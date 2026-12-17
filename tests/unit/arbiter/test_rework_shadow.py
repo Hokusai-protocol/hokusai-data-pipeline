@@ -363,6 +363,76 @@ def test_summarize_pools_per_arm() -> None:
     assert out["latency_ms_terminal"]["max"] == 20_000
 
 
+def test_windowed_report_reconciles_reasons_without_naming_repos(
+    tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    store = _store(tmp_path)
+    base = {
+        "arm": "holdout",
+        "repo": "private/holdout-repo",
+        "pr_number": 47,
+        "requested_at": "2026-12-17T00:00:00Z",
+        "outcome": "refused",
+        "post_status": 422,
+        "accepted": False,
+        "latency_ms": 200,
+    }
+    rows = [
+        dict(base, error="repository_too_large"),
+        dict(base, error="repository_too_large"),
+        dict(base, pr_number=48, error="pr_not_open"),
+        dict(base, error="http_422"),
+        dict(base, post_status=503, final_status=503, error="model_unavailable"),
+        dict(
+            base,
+            outcome="scored",
+            accepted=True,
+            post_status=202,
+            final_status=200,
+            probability=0.1,
+            pr_number=49,
+        ),
+        dict(base, error="pr_not_open", requested_at="2026-12-18T00:00:00Z"),
+    ]
+    rows.append({key: value for key, value in base.items() if key != "requested_at"})
+    store.write("rows/window.jsonl", "\n".join(json.dumps(row) for row in rows).encode())
+    assert (
+        rs.main(
+            [
+                "report",
+                "--store",
+                str(tmp_path),
+                "--from",
+                "2026-12-16T19:00:00-05:00",
+                "--until",
+                "2026-12-18T00:00:00Z",
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr().out
+    assert base["repo"] not in output
+    report = json.loads(output)
+    assert report["window"]["start_inclusive"] == "2026-12-17T00:00:00+00:00"
+    assert report["window"]["excluded_without_timestamp"] == 1
+    arm = report["holdout"]
+    assert arm["requests"] == 6
+    assert arm["successful_scores"] == arm["eligible_attempts"] == 1
+    assert arm["eligible_score_rate"] == 1
+    assert arm["rejected_attempts"] == 5 and arm["rejected_prs"] == 2
+    assert arm["failure_counts"] == {
+        "eligibility_rejection": 3,
+        "operational_failure": 1,
+        "other_refusal": 1,
+    }
+    groups = {row["reason"]: row for row in arm["failure_breakdown"]}
+    assert sum(row["requests"] for row in groups.values()) + arm["successful_scores"] == 6
+    assert groups["repository_too_large"]["requests"] == 2
+    assert groups["repository_too_large"]["prs"] == 1
+    assert groups["model_unavailable"]["http_status"] == 503
+    assert groups["unknown"]["http_status"] == 422
+
+
 def test_init_writes_a_valid_config_and_prints_no_repo(
     tmp_path: Path, capsys: pytest.CaptureFixture
 ) -> None:

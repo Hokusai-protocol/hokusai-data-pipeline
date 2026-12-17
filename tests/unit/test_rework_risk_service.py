@@ -11,12 +11,14 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.api.endpoints import rework_risk as route
+from src.api.middleware.validation_logging import validation_422_exception_handler
 from src.api.models.rework_risk_score import ReworkRiskScore, ReworkRiskScoreRequest
 from src.api.services import rework_risk as service_module
 from src.api.services.rework_risk import Caller, ReworkRiskError, ReworkRiskService
@@ -386,6 +388,7 @@ class TestRoute:
         service = env[0]
         monkeypatch.setattr(route, "get_rework_risk_service", lambda: service)
         app = FastAPI()
+        app.add_exception_handler(RequestValidationError, validation_422_exception_handler)
         app.include_router(route.router)
         app.dependency_overrides[require_auth] = lambda: {"api_key_id": "k1", "user_id": "u1"}
         return TestClient(app)
@@ -395,7 +398,7 @@ class TestRoute:
         response = client.post("/api/v1/models/rework-risk/predict", json={"inputs": INPUTS})
         assert response.status_code == 404
 
-    def test_pending_answer_tells_the_client_when_to_poll(self, client, monkeypatch):
+    def test_pending_answer_tells_the_client_when_to_poll(self, client, monkeypatch, caplog):
         monkeypatch.setenv("REWORK_RISK_ENABLED", "true")
         response = client.post("/api/v1/models/rework-risk/predict", json={"inputs": INPUTS})
         assert response.status_code == 202 and response.headers["Retry-After"] == "5"
@@ -405,12 +408,63 @@ class TestRoute:
             polled.status_code == 202
             and polled.json()["inference_log_id"] == body["inference_log_id"]
         )
+        assert not any(
+            getattr(record, "event_type", None) == "rework_risk_rejection"
+            for record in caplog.records
+        )
 
     def test_errors_render_with_their_code(self, client, env, monkeypatch):
         monkeypatch.setenv("REWORK_RISK_ENABLED", "true")
         env[1].error = GitHubError("private_repository", retryable=False)
         response = client.post("/api/v1/models/rework-risk/predict", json={"inputs": INPUTS})
         assert response.status_code == 403 and response.json()["error"] == "private_repository"
+
+    @pytest.mark.parametrize(
+        ("scenario", "status", "reason"),
+        [
+            ("large", 422, "repository_too_large"),
+            ("closed", 422, "pr_not_open"),
+            ("bad_body", 422, "request_validation_failed"),
+            ("no_model", 503, "model_unavailable"),
+        ],
+    )
+    def test_logs_one_safe_rejection(
+        self, client, env, monkeypatch, caplog, scenario, status, reason
+    ):
+        monkeypatch.setenv("REWORK_RISK_ENABLED", "true")
+        body = {"inputs": INPUTS}
+        if scenario == "large":
+            env[1].resolved = replace(RESOLVED, disk_usage_kb=service_module.MAX_REPO_KB + 1)
+        elif scenario == "closed":
+            env[1].resolved = replace(RESOLVED, state="MERGED")
+        elif scenario == "bad_body":
+            body = {"inputs": "private-value"}
+        else:
+
+            def unloaded():
+                raise ScoreError("model_unavailable", retryable=False)
+
+            env[0]._model_loader = unloaded
+
+        path = "/api/v1/models/rework-risk/predict"
+        response = client.post(path, json=body, headers={"X-Request-ID": "test-request"})
+        assert response.status_code == status
+        (event,) = (
+            json.loads(record.getMessage())
+            for record in caplog.records
+            if getattr(record, "event_type", None)
+        )
+        assert event["event_type"] == "rework_risk_rejection"
+        assert event["request_id"] == "test-request"
+        assert event["occurred_at"].endswith("+00:00")
+        assert (event["http_status"], event["error_code"]) == (status, reason)
+        assert (event["route_template"], event["method"], event["caller_class"]) == (
+            path,
+            "POST",
+            "api_key",
+        )
+        assert "private-value" not in caplog.text
+        assert INPUTS["repo"] not in caplog.text
 
 
 # ------------------------------------------------------------- GitHub installations
@@ -528,6 +582,32 @@ class TestInstallationRoutes:
         monkeypatch.setenv("REWORK_RISK_SERVICE_TOKEN", "")
         for headers in ({"Authorization": "Bearer "}, self.TOKEN):
             assert client.put(self.BASE, json={}, headers=headers).status_code == 503
+
+    def test_logs_installation_failures_without_path_values(self, client, env, monkeypatch, caplog):
+        env[1].resolved = replace(RESOLVED, state="MERGED")
+        response = client.post(f"{self.BASE}/scores", json={"inputs": INPUTS}, headers=self.TOKEN)
+        assert response.status_code == 422
+        monkeypatch.delenv("REWORK_RISK_SERVICE_TOKEN")
+        assert (
+            client.get(f"{self.BASE}/scores/private-score-id", headers=self.TOKEN).status_code
+            == 503
+        )
+        events = [
+            json.loads(record.getMessage())
+            for record in caplog.records
+            if getattr(record, "event_type", None) == "rework_risk_rejection"
+        ]
+        assert [(event["http_status"], event["error_code"]) for event in events] == [
+            (422, "pr_not_open"),
+            (503, "installation_auth_unconfigured"),
+        ]
+        assert events[1]["route_template"] == (
+            "/api/v1/models/rework-risk/installations/{installation_id}/scores/{inference_log_id}"
+        )
+        assert all(event["caller_class"] == "installation" for event in events)
+        assert "private-score-id" not in caplog.text
+        assert "/installations/42" not in caplog.text
+        assert "site-token" not in caplog.text
 
     def test_the_service_token_is_refused_without_the_middleware(self, env, monkeypatch):
         app = FastAPI()
