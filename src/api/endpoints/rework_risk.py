@@ -27,6 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.api.middleware.validation_logging import emit_rework_risk_rejection
 from src.api.services.rework_risk import (
     RETRY_AFTER_SECONDS,
     Caller,
@@ -63,13 +64,15 @@ def _render(status: int, body: dict[str, Any]) -> JSONResponse:
     return JSONResponse(status_code=status, content=body, headers=headers)
 
 
-def _error(error: ReworkRiskError) -> JSONResponse:
+def _error(request: Request, error: ReworkRiskError) -> JSONResponse:
+    emit_rework_risk_rejection(request, error.status, error.error)
     headers = {"Retry-After": "30"} if error.status in (503, 504) else None
     return JSONResponse(status_code=error.status, content=error.body(), headers=headers)
 
 
 @router.post("/predict")
 async def predict_rework_risk(
+    request: Request,
     payload: ReworkRiskRequest,
     auth: dict[str, Any] = Depends(require_auth),
 ) -> JSONResponse:
@@ -78,7 +81,9 @@ async def predict_rework_risk(
         return _disabled()
     api_key_id = auth.get("api_key_id")
     if not api_key_id:
-        return _error(ReworkRiskError(401, "api_key_required", "Score with a Hokusai API key"))
+        return _error(
+            request, ReworkRiskError(401, "api_key_required", "Score with a Hokusai API key")
+        )
     try:
         status, body = await get_rework_risk_service().request_score(
             payload.inputs,
@@ -86,12 +91,13 @@ async def predict_rework_risk(
             options=payload.options,
         )
     except ReworkRiskError as error:
-        return _error(error)
+        return _error(request, error)
     return _render(status, body)
 
 
 @router.get("/scores/{inference_log_id}")
 async def get_rework_risk_score(
+    request: Request,
     inference_log_id: UUID,
     auth: dict[str, Any] = Depends(require_auth),
 ) -> JSONResponse:
@@ -103,7 +109,7 @@ async def get_rework_risk_score(
             inference_log_id, Caller(api_key_id=str(auth.get("api_key_id") or ""))
         )
     except ReworkRiskError as error:
-        return _error(error)
+        return _error(request, error)
     return _render(status, body)
 
 
@@ -139,20 +145,20 @@ class InstallationLink(BaseModel):
 
 @installations.put("")
 async def enrol_installation(
-    installation_id: InstallationId, payload: InstallationLink
+    request: Request, installation_id: InstallationId, payload: InstallationLink
 ) -> JSONResponse:
     """Enrol an installation in Hokusai-sponsored scoring. Safe to repeat."""
-    return await _set_sponsorship(installation_id, True, payload.account_login)
+    return await _set_sponsorship(request, installation_id, True, payload.account_login)
 
 
 @installations.delete("")
-async def withdraw_installation(installation_id: InstallationId) -> JSONResponse:
+async def withdraw_installation(request: Request, installation_id: InstallationId) -> JSONResponse:
     """Stop sponsoring an installation after an uninstall. Only an auth admin can undo it."""
-    return await _set_sponsorship(installation_id, False)
+    return await _set_sponsorship(request, installation_id, False)
 
 
 async def _set_sponsorship(
-    installation_id: int, active: bool, account_login: str | None = None
+    request: Request, installation_id: int, active: bool, account_login: str | None = None
 ) -> JSONResponse:
     # Works with scoring turned off, so an uninstall is never lost.
     try:
@@ -160,13 +166,13 @@ async def _set_sponsorship(
             installation_id, active=active, account_login=account_login
         )
     except ReworkRiskError as error:
-        return _error(error)
+        return _error(request, error)
     return _render(200, body)
 
 
 @installations.post("/scores")
 async def score_for_installation(
-    installation_id: InstallationId, payload: ReworkRiskRequest
+    request: Request, installation_id: InstallationId, payload: ReworkRiskRequest
 ) -> JSONResponse:
     """Score an open public PR for an installation, as ``/predict`` does for a key."""
     if not enabled():
@@ -178,13 +184,13 @@ async def score_for_installation(
             options=payload.options,
         )
     except ReworkRiskError as error:
-        return _error(error)
+        return _error(request, error)
     return _render(status, body)
 
 
 @installations.get("/scores/{inference_log_id}")
 async def get_installation_score(
-    installation_id: InstallationId, inference_log_id: UUID
+    request: Request, installation_id: InstallationId, inference_log_id: UUID
 ) -> JSONResponse:
     """Return a score request made for the same installation."""
     if not enabled():
@@ -194,5 +200,5 @@ async def get_installation_score(
             inference_log_id, Caller(github_installation_id=installation_id)
         )
     except ReworkRiskError as error:
-        return _error(error)
+        return _error(request, error)
     return _render(status, body)

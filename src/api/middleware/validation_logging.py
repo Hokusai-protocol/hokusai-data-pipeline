@@ -6,6 +6,7 @@ import ipaddress
 import json
 import logging
 from copy import deepcopy
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import Request
@@ -14,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.responses import Response
 
 logger = logging.getLogger(__name__)
+REWORK_RISK_PATH = "/api/v1/models/rework-risk"
 
 
 def classify_client_ip(ip: str | None) -> str:
@@ -95,6 +97,30 @@ def _log_validation_422(logger_: logging.Logger, payload: dict) -> None:
     logger_.warning(json.dumps(payload, default=str, sort_keys=True), extra=payload)
 
 
+def emit_rework_risk_rejection(
+    request: Request, status: int, error_code: str, *, route_template: str | None = None
+) -> str:
+    """Log a Rework Risk refusal without including request values."""
+    route_template = route_template or request.scope["route"].path
+    request_id = get_or_generate_request_id(request)
+    payload = {
+        "event_type": "rework_risk_rejection",
+        "occurred_at": datetime.now(timezone.utc).isoformat(),
+        "request_id": request_id,
+        "route_template": route_template,
+        "method": request.method,
+        "http_status": status,
+        "error_code": error_code,
+        "caller_class": (
+            "installation"
+            if route_template.startswith(f"{REWORK_RISK_PATH}/installations")
+            else "api_key"
+        ),
+    }
+    logger.warning(json.dumps(payload, sort_keys=True), extra=payload)
+    return request_id
+
+
 def emit_model_serving_validation_422(
     logger_: logging.Logger,
     request_id: str,
@@ -121,6 +147,13 @@ async def validation_422_exception_handler(
     exc: RequestValidationError,
 ) -> Response:
     """Log FastAPI request validation errors without exposing payload values."""
+    route_template = getattr(request.scope.get("route"), "path", "")
+    if route_template.startswith(f"{REWORK_RISK_PATH}/"):
+        request_id = emit_rework_risk_rejection(request, 422, "request_validation_failed")
+        response = await request_validation_exception_handler(request, exc)
+        response.headers["X-Request-ID"] = request_id
+        return response
+
     request_id = get_or_generate_request_id(request)
     validation_errors = redact_pydantic_errors(exc.errors())
     payload = {
