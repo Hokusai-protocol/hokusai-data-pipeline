@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y \
 COPY requirements.txt .
 COPY requirements-api.txt .
 COPY requirements-arbiter.txt .
+COPY requirements-tinker.txt .
 
 # Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
@@ -21,6 +22,9 @@ RUN pip install --no-cache-dir -r requirements-api.txt
 RUN pip install --no-cache-dir -r requirements-arbiter.txt
 RUN pip install --no-cache-dir awscli
 RUN python -m spacy download en_core_web_sm
+# Last and without dependencies, so it changes nothing installed above (HOK-3719).
+RUN pip install --no-cache-dir --no-deps \
+    --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-tinker.txt
 
 # Copy application code
 COPY src/ ./src/
@@ -46,6 +50,10 @@ RUN chmod +x /app/api-entrypoint.sh
 
 # Set Python path
 ENV PYTHONPATH=/app
+
+# Fail the build if the fine-tuned model's prompt would differ from its training prompt, or
+# if the Tinker client cannot load next to the API's packages.
+RUN python -c "import pyqwest, tinker, zstandard; from src.arbiter.rework_live.fine_tuned import PromptBuilder; PromptBuilder.load()"
 
 # Expose API port
 EXPOSE 8001

@@ -1,0 +1,145 @@
+{
+  "model_version": "rework-risk/0.3.0",
+  "items": [
+    {
+      "repo": "pallets/click",
+      "pr_number": 3924,
+      "base_sha": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+      "head_sha": "7a81527cb44fad28614e214b9c1089a6b0757659",
+      "as_of": "2026-12-09T18:37:54.000Z",
+      "prompt_sha256": "8dcb5027d7f5629ec1f4b4172257f078775460efbfb87f69ce9e21d6a5f25509",
+      "prompt_tokens": 13329,
+      "log_odds": [
+        -2.5867365673184395,
+        -2.7880306392908096,
+        -2.416715629398823
+      ]
+    },
+    {
+      "repo": "pallets/click",
+      "pr_number": 3800,
+      "base_sha": "333c28d79cd982990ee98eef61ec20ab1a4f38ba",
+      "head_sha": "68e7ea7228ca144c52e4d1d282cc09da59f7771f",
+      "as_of": "2026-08-27T04:07:04.000Z",
+      "prompt_sha256": "bbeaf06fd155d2eabe4968b54e85ab62ccea02b6f7c5afcf5573c4a03f38d211",
+      "prompt_tokens": 14645,
+      "log_odds": [
+        -3.072120662778616,
+        -2.6871853172779083,
+        -2.6003113389015198
+      ]
+    },
+    {
+      "repo": "pallets/click",
+      "pr_number": 3860,
+      "base_sha": "86949d19b930ef68a45566544cb4b9508d895d0d",
+      "head_sha": "05f6fd0df4ecbd104eb7a229f9f185c2484dee69",
+      "as_of": "2026-09-21T18:31:00.000Z",
+      "prompt_sha256": "0ffb26cb981280324560c29c84617a696c9968b793e643ce68efc91e1beb43e0",
+      "prompt_tokens": 2825,
+      "log_odds": [
+        -3.939844211563468,
+        -3.791944457218051,
+        -3.7184200771152973
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "pr_number": 5727,
+      "base_sha": "e7851665071cb93b3c70b1e7103f82d1e6d01f5d",
+      "head_sha": "0109e496f6ca68de29480fe6413e81b1d3f86aa9",
+      "as_of": "2025-05-12T01:04:35.000Z",
+      "prompt_sha256": "ca2eedaa79dce1a749a09278e771a0904c74647762fea3566e22629085d3f980",
+      "prompt_tokens": 11795,
+      "log_odds": [
+        -2.7643489949405193,
+        -3.0055503584444523,
+        -3.159490503370762
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "pr_number": 5736,
+      "base_sha": "85c5d93cbd049c4bd0679c36fd1ddcae8c37b642",
+      "head_sha": "edebd3704437f19b5b137eaffe97130fe817d144",
+      "as_of": "2025-08-19T19:36:01.000Z",
+      "prompt_sha256": "3e6013daef3691337655b625feac4d32ca111db52a7440a50a280dcdd33be9fe",
+      "prompt_tokens": 10441,
+      "log_odds": [
+        -3.6608811151236296,
+        -4.3913460448384285,
+        -4.35725570935756
+      ]
+    },
+    {
+      "repo": "pallets/flask",
+      "pr_number": 5637,
+      "base_sha": "10bdf61a0f751f3cb000f8f8ac5ac5b4bb535677",
+      "head_sha": "4f7156f2c3271613b34d04040b502b9d7ae35eb9",
+      "as_of": "2024-11-13T05:03:23.000Z",
+      "prompt_sha256": "8f0ac0388ef72e549608aef9c43b017f15e595674988f509e0452969b358ddcb",
+      "prompt_tokens": 1437,
+      "log_odds": [
+        -3.3647365495562553,
+        -3.052206076681614,
+        -3.229961309581995
+      ]
+    },
+    {
+      "repo": "pallets/werkzeug",
+      "pr_number": 3308,
+      "base_sha": "671537e0e5c7dcec4ac61ffc755dbd8936cefcfb",
+      "head_sha": "6b4134a972fd3a4a57928d50c5ff7e1a37bc9c75",
+      "as_of": "2026-09-27T17:19:56.000Z",
+      "prompt_sha256": "fb9fc99a9876feefb22f81eb514c80f32cff441b2cdd5c7769a3998b65fd20c4",
+      "prompt_tokens": 12717,
+      "log_odds": [
+        -2.5002002492547035,
+        -2.3433380275964737,
+        -2.5949878320097923
+      ]
+    },
+    {
+      "repo": "pallets/werkzeug",
+      "pr_number": 3279,
+      "base_sha": "6a604e005d95af8129ee314863be8ad6b240dead",
+      "head_sha": "ff4589aaac470c3677213a2b645895c55dd67c6d",
+      "as_of": "2026-09-18T13:41:52.000Z",
+      "prompt_sha256": "1d47e69aad2ef79d310b8799cc877547c76564c7992c48d31131e81a161cef41",
+      "prompt_tokens": 14103,
+      "log_odds": [
+        -2.379842758178711,
+        -2.274059221148491,
+        -2.238811545073986
+      ]
+    },
+    {
+      "repo": "pallets/werkzeug",
+      "pr_number": 3336,
+      "base_sha": "6c4c680f5392342a68065114987f39160388064c",
+      "head_sha": "5cc9af729ff838790b6729c5d6a23a37345165a7",
+      "as_of": "2026-10-24T22:23:55.000Z",
+      "prompt_sha256": "df96614d6ecc35960aefcfeb2927dd885c6ebcae11a038ce8e0793b3e1a1343b",
+      "prompt_tokens": 6404,
+      "log_odds": [
+        -3.5004521422088146,
+        -4.063423126935959,
+        -3.990024572238326
+      ]
+    },
+    {
+      "repo": "pallets/werkzeug",
+      "pr_number": 3251,
+      "base_sha": "c9bc770e43b6732cbafedcbff7754687f009aa51",
+      "head_sha": "46b89c914747175638cc575e7f467e6b7e3a7b1d",
+      "as_of": "2026-08-21T04:52:49.000Z",
+      "prompt_sha256": "2d502962e4567249ad44f5f971590fbeb13f3146e861ea4ac36551b1a47a68b6",
+      "prompt_tokens": 4963,
+      "log_odds": [
+        -3.532945714890957,
+        -4.422567299567163,
+        -4.084297247231007
+      ]
+    }
+  ]
+}
