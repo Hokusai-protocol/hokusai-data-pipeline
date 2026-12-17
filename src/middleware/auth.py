@@ -20,7 +20,11 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
 
-from src.api.middleware.validation_logging import get_or_generate_request_id
+from src.api.middleware.validation_logging import (
+    REWORK_RISK_PATH,
+    emit_rework_risk_rejection,
+    get_or_generate_request_id,
+)
 from src.api.services.usage_charges import (
     RESERVE_THEN_COMMIT,
     BillingProfileCache,
@@ -130,7 +134,12 @@ def _require_arbiter_service_token(request: Request) -> JSONResponse | None:
     return None
 
 
-_REWORK_RISK_INSTALLATIONS_PATH = "/api/v1/models/rework-risk/installations"
+_REWORK_RISK_INSTALLATIONS_PATH = f"{REWORK_RISK_PATH}/installations"
+_INSTALLATION_ROUTE_TEMPLATES = (
+    (r"/[^/]+/scores/[^/]+", "/{installation_id}/scores/{inference_log_id}"),
+    (r"/[^/]+/scores", "/{installation_id}/scores"),
+    (r"/[^/]+", "/{installation_id}"),
+)
 REWORK_RISK_SERVICE_CALLER = "rework-risk-installations"
 
 
@@ -145,6 +154,21 @@ def _require_rework_risk_service_token(request: Request) -> JSONResponse | None:
     """Authenticate the website, the only caller that may act for an installation."""
     expected = os.getenv("REWORK_RISK_SERVICE_TOKEN", "").strip()
     if not expected:
+        suffix = request.url.path.removeprefix(_REWORK_RISK_INSTALLATIONS_PATH).rstrip("/")
+        template = next(
+            (
+                template
+                for pattern, template in _INSTALLATION_ROUTE_TEMPLATES
+                if re.fullmatch(pattern, suffix)
+            ),
+            "",
+        )
+        emit_rework_risk_rejection(
+            request,
+            503,
+            "installation_auth_unconfigured",
+            route_template=f"{_REWORK_RISK_INSTALLATIONS_PATH}{template}",
+        )
         return JSONResponse(
             status_code=503, content={"detail": "Rework Risk installations are not configured"}
         )

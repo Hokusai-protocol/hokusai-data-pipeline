@@ -45,6 +45,7 @@ from src.arbiter import rework_risk_v2_arm as v2  # noqa: E402
 from src.arbiter.baselines import _numeric  # noqa: E402
 from src.arbiter.feature_audit import print_manifest  # noqa: E402
 from src.arbiter.rework_dataset import audit_feature_columns  # noqa: E402
+from src.arbiter.rework_live import fine_tuned  # noqa: E402
 
 CORPUS = "~/hokusai-data/arbiter-corpus"
 SLICE = "~/.hokusai-private/hok-3028-slice.json"
@@ -52,7 +53,7 @@ DEV_ROWS = "~/.hokusai-private/hok-3028-arm5-v2/dev-rows.parquet"
 FRONTIER_CACHE = "~/.hokusai-private/hok-3028-arm5-v2/llm-scores.jsonl"
 CHEAPER = ("haiku", "glm")
 PROMPT_TOKENS = 4_000  # the most a prompt may hold, with the question
-CUT = "\n[the rest is cut]"
+CUT = fine_tuned.CUT
 BUNDLE = "bundle-small"
 STAGES = ("base", "repos")  # ``own`` and ``rows`` are deferred
 # The untrained model's stated risk counts as usable when it parses for this share of rows.
@@ -161,14 +162,9 @@ def cap_prompt(
     limit: int | None = None,
 ) -> remote.Prompt:
     """Return the prompt, with the end of a long text cut. The question stays whole."""
-    limit = PROMPT_TOKENS if limit is None else limit
-    prompt = ask(text)
-    tokens = encode(text) if len(prompt.tokens) > limit else []
-    keep = len(tokens)
-    while len(prompt.tokens) > limit:
-        keep -= len(prompt.tokens) - limit
-        prompt = ask(decode(tokens[:keep]).rstrip("\ufffd") + CUT)
-    return prompt
+    return fine_tuned.cap_prompt(
+        text, ask, encode, decode, PROMPT_TOKENS if limit is None else limit
+    )
 
 
 def row_ids(sample: pd.DataFrame, private: Path) -> list[str]:

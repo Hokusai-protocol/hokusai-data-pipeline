@@ -43,7 +43,12 @@ def is_current(record: Mapping[str, Any]) -> bool:
 
 
 def score_row(
-    client: JevClient | None, row: Mapping[str, Any], base_sha: str, corpus_root: Path
+    client: JevClient | None,
+    row: Mapping[str, Any],
+    base_sha: str,
+    corpus_root: Path,
+    *,
+    model: str = jq.MODEL,
 ) -> dict[str, Any]:
     """Build one row's state and, with a client, ask the question set.
 
@@ -76,7 +81,7 @@ def score_row(
         if client is None:
             return record
         try:
-            response = client.ask(model=jq.MODEL, state=built.state, questions=jq.QUESTIONS)
+            response = client.ask(model=model, state=built.state, questions=jq.QUESTIONS)
         except ContextExceededError:
             budget //= 2
             continue

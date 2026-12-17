@@ -52,5 +52,43 @@ python -m src.arbiter.rework_shadow report \
   --store s3://hokusai-pipeline-data-development/arbiter-shadow/hok-2833
 ```
 
+Pass `--from 2026-12-17T00:00:00Z --until 2026-12-18T00:00:00Z` to report on
+requests made during that UTC day. The start is inclusive and the end is
+exclusive. With both options omitted, the report covers all stored rows. The
+report shows the requested bounds and the first and last matching request times.
+A bounded report counts and excludes older rows that have no request timestamp.
+
+Per arm, `requests` counts all attempts and `rejected_attempts` counts refusals
+before admission. `eligible_attempts` counts requests admitted by the API.
+`eligible_score_rate` divides successful scores by eligible attempts, including
+those that subsequently abstained, failed, or timed out in the denominator.
+`abstention_rate` and the existing blended `error_rate` both use all attempts.
+For a service reliability readout, use `failure_breakdown` to distinguish
+eligibility rejections from input validation, operational failures, and other
+refusals. Each group gives attempts and distinct repo and PR counts. A missing
+reason is reported as `unknown`. The breakdown uses the terminal HTTP status
+when recorded and the initial status for older refusal rows.
+
+In CloudWatch Logs Insights, select the API log group and the same time window.
+The following query groups API rejection events by route, caller class, HTTP
+status, and stable error code. Caller class identifies the route's auth type.
+
+```text
+fields @message
+| filter @message like /rework_risk_rejection/
+| parse @message /"caller_class": "(?<caller>[^"]+)"/
+| parse @message /"error_code": "(?<reason>[^"]+)"/
+| parse @message /"http_status": (?<status>\d+)/
+| parse @message /"route_template": "(?<route>[^"]+)"/
+| filter ispresent(reason)
+| stats count(*) as requests by route, caller, status, reason
+| sort requests desc
+```
+
+Each event also includes a UTC timestamp, method, and request ID. The route uses
+placeholders for installation and score IDs. Framework validation failures use
+`request_validation_failed` and install auth failures caused by an unset or blank
+service token use `installation_auth_unconfigured`.
+
 To stop the pilot, disable the schedule, or let `end_at` pass. Keep the rows for the
 30-day follow-up.

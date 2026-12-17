@@ -25,10 +25,11 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import uuid
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -56,6 +57,8 @@ SCORED, ABSTAINED, FAILED, REFUSED, TIMED_OUT = (
     "refused",
     "timed_out",
 )
+_ELIGIBILITY_REASONS = frozenset({"repository_too_large", "pr_not_open", "private_repository"})
+_ERROR_CODE = re.compile(r"(?:[a-z][a-z0-9_]{0,63}|transport:[A-Za-z]{1,64})")
 
 
 # --------------------------------------------------------------------------- config
@@ -529,6 +532,54 @@ def _quantiles(values: Sequence[float]) -> dict[str, float | None]:
     }
 
 
+def _rate(rows: Sequence[Mapping[str, Any]], key: str) -> float | None:
+    """Return how often ``key`` is true, over the rows whose model reports it."""
+    known = [bool(r[key]) for r in rows if r.get(key) is not None]
+    return float(np.mean(known)) if known else None
+
+
+def _failure_breakdown(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    groups: dict[tuple[str, int | None, str], list[Mapping[str, Any]]] = defaultdict(list)
+    for row in rows:
+        outcome = row["outcome"]
+        if outcome in (SCORED, ABSTAINED):
+            continue
+        status = row.get("final_status")
+        if status is None and outcome == REFUSED:
+            status = row.get("post_status")
+        error = row.get("error")
+        reason = "unknown"
+        if (
+            isinstance(error, str)
+            and not error.startswith("http_")
+            and _ERROR_CODE.fullmatch(error)
+        ):
+            reason = error
+        if outcome in (FAILED, TIMED_OUT) or (status is not None and status >= 500):
+            category = "operational_failure"
+        elif reason in _ELIGIBILITY_REASONS:
+            category = "eligibility_rejection"
+        elif status == 422 and reason != "unknown":
+            category = "validation_rejection"
+        else:
+            category = "other_refusal"
+        groups[(category, status, reason)].append(row)
+
+    return [
+        {
+            "category": category,
+            "http_status": status,
+            "reason": reason,
+            "requests": len(mine),
+            "prs": len({(r["repo"].casefold(), r["pr_number"]) for r in mine}),
+            "repos": len({r["repo"].casefold() for r in mine}),
+        }
+        for (category, status, reason), mine in sorted(
+            groups.items(), key=lambda item: (item[0][0], item[0][1] or 0, item[0][2])
+        )
+    ]
+
+
 def summarize(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Pooled numbers per arm: no repo, PR or head is named."""
     out: dict[str, Any] = {}
@@ -538,33 +589,75 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         scored = [r for r in mine if r["outcome"] == SCORED]
         terminal = [r for r in mine if r["outcome"] in (SCORED, ABSTAINED)]
         n = len(mine)
+        # Admission confirms eligibility. Keep legacy successful rows in this denominator.
+        eligible = sum(r.get("accepted", r["outcome"] in (SCORED, ABSTAINED)) for r in mine)
+        failures = _failure_breakdown(mine)
+        failure_counts: Counter[str] = Counter()
+        errors: Counter[str] = Counter()
+        for group in failures:
+            failure_counts[group["category"]] += group["requests"]
+            errors[group["reason"]] += group["requests"]
         out[arm] = {
             "requests": n,
             "prs": len({(r["repo"].casefold(), r["pr_number"]) for r in mine}),
             "repos": len({r["repo"].casefold() for r in mine}),
             "outcomes": dict(outcomes),
+            "eligible_attempts": eligible,
+            "successful_scores": len(scored),
+            "eligible_score_rate": len(scored) / eligible if eligible else None,
+            "rejected_attempts": outcomes[REFUSED],
+            "rejected_prs": len(
+                {(r["repo"].casefold(), r["pr_number"]) for r in mine if r["outcome"] == REFUSED}
+            ),
+            "failure_counts": dict(failure_counts),
+            "failure_breakdown": failures,
             "abstention_rate": outcomes[ABSTAINED] / n if n else None,
             "error_rate": (outcomes[FAILED] + outcomes[TIMED_OUT] + outcomes[REFUSED]) / n
             if n
             else None,
-            "errors": dict(Counter(str(r.get("error")) for r in mine if r.get("error"))),
+            "errors": dict(errors),
             "abstention_reasons": dict(
                 Counter(str(r.get("abstention_reason")) for r in mine if r["outcome"] == ABSTAINED)
             ),
-            "flag_rate": float(np.mean([bool(r.get("flagged")) for r in scored]))
-            if scored
-            else None,
+            "flag_rate": _rate(scored, "flagged"),
             "mean_probability": float(np.mean([r["probability"] for r in scored]))
             if scored
             else None,
-            "reader_answer_rate": float(
-                np.mean([bool(r.get("reader_answer_obtained")) for r in scored])
-            )
-            if scored
-            else None,
+            "reader_answer_rate": _rate(scored, "reader_answer_obtained"),
             "latency_ms_terminal": _quantiles([r["latency_ms"] for r in terminal]),
         }
     return out
+
+
+def pilot_report(
+    rows: Sequence[Mapping[str, Any]], start: datetime | None, end: datetime | None
+) -> dict[str, Any]:
+    """Summarize requests in the UTC interval [start, end)."""
+    selected = []
+    timestamps = []
+    excluded_without_timestamp = 0
+    for row in rows:
+        requested_at = row.get("requested_at")
+        if requested_at:
+            stamp = _parse_time(requested_at)
+            if (start is not None and stamp < start) or (end is not None and stamp >= end):
+                continue
+            timestamps.append(stamp)
+        elif start is not None or end is not None:
+            excluded_without_timestamp += 1
+            continue
+        selected.append(row)
+
+    return {
+        "window": {
+            "start_inclusive": start.isoformat() if start is not None else None,
+            "end_exclusive": end.isoformat() if end is not None else None,
+            "first_request_at": min(timestamps).isoformat() if timestamps else None,
+            "last_request_at": max(timestamps).isoformat() if timestamps else None,
+            "excluded_without_timestamp": excluded_without_timestamp,
+        },
+        **summarize(selected),
+    }
 
 
 # --------------------------------------------------------------------------- init
@@ -599,6 +692,16 @@ def _secret(secret_id: str) -> str:
     return boto3.client("secretsmanager").get_secret_value(SecretId=secret_id)["SecretString"]
 
 
+def _report_bound(value: str) -> datetime:
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("expected an ISO timestamp with a UTC offset") from error
+    if stamp.tzinfo is None:
+        raise argparse.ArgumentTypeError("expected an ISO timestamp with a UTC offset")
+    return stamp.astimezone(timezone.utc)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run one phase. The run fails soft: an error is logged by type and exits 0."""
     parser = argparse.ArgumentParser(
@@ -607,6 +710,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("phase", choices=("init", "run", "report"))
     parser.add_argument("--holdout-view", help="init: the HOK-3612 held-out view (parquet)")
     parser.add_argument("--start-at", help="init: when the pilot starts (ISO time)")
+    parser.add_argument(
+        "--from", dest="report_start", type=_report_bound, help="report: inclusive UTC start"
+    )
+    parser.add_argument(
+        "--until", dest="report_end", type=_report_bound, help="report: exclusive UTC end"
+    )
     parser.add_argument("--days", type=int, default=7, help="init: pilot length")
     parser.add_argument("--api-base", default="https://api.hokus.ai", help="init: the API")
     parser.add_argument(
@@ -629,7 +738,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps({"written": "config.json", "targets": dict(arms)}))  # noqa: T201
         return 0
     if args.phase == "report":
-        print(json.dumps(summarize(read_rows(store)), indent=2, sort_keys=True))  # noqa: T201
+        start, end = args.report_start, args.report_end
+        if start is not None and end is not None and start >= end:
+            parser.error("--from must precede --until")
+        report = pilot_report(read_rows(store), start, end)
+        print(json.dumps(report, indent=2, sort_keys=True))  # noqa: T201
         return 0
     try:
         raw = store.read("config.json")

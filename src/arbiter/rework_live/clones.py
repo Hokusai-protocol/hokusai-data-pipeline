@@ -20,7 +20,7 @@ import shutil
 import subprocess
 import threading
 from collections import OrderedDict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -86,8 +86,8 @@ class CloneCache:
             fcntl.flock(handle, fcntl.LOCK_EX)
             yield git_dir
 
-    def refresh(self, repo: str, git_dir: Path, branch: str, pr_number: int) -> None:
-        """Clone if needed, then fetch the default branch and the PR's head."""
+    def refresh(self, repo: str, git_dir: Path, branches: Iterable[str], pr_number: int) -> None:
+        """Clone if needed, then fetch the named branches and the PR's head."""
         owner, name = parse_repo(repo)
         url = f"https://github.com/{owner}/{name}.git"
         if not (git_dir / "HEAD").exists():
@@ -105,7 +105,7 @@ class CloneCache:
                 "--no-tags",
                 "--force",
                 url,
-                f"+refs/heads/{branch}:refs/heads/{branch}",
+                *(f"+refs/heads/{b}:refs/heads/{b}" for b in dict.fromkeys(branches)),
                 f"+refs/pull/{pr_number}/head:refs/pull/{pr_number}/head",
             ],
             FETCH_TIMEOUT_SECONDS,
