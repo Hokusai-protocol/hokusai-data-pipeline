@@ -3,11 +3,13 @@
 
 Steps, all on the pinned head:
 
-1. Fetch the default branch and the PR head into the warm clone. The head
-   must still be the one resolved, or the score is refused as ``head_moved``.
+1. Fetch the default branch, the PR's base branch and the PR head into the warm
+   clone. The head must still be the one resolved, or the score is refused as
+   ``head_moved``.
 2. Compute the 28 ``rr-merge-features`` columns as of the moment the head was
-   resolved (``as_of``). The diff runs from the merge base to the head, which
-   is what a squash merge lands; history counts the default branch at ``as_of``.
+   resolved (``as_of``). The diff runs from the merge base with the PR's base
+   branch to the head, which is what a squash merge lands; history counts the
+   default branch at ``as_of``.
 3. Ask the frozen reader (``llm_arm``) about the same state the batch scorer
    builds, and combine both in the fitted model.
 
@@ -220,14 +222,22 @@ def score_revision(
 
     with clones.locked(resolved.repo) as git_dir:
         try:
-            clones.refresh(resolved.repo, git_dir, resolved.default_branch, resolved.pr_number)
+            clones.refresh(
+                resolved.repo,
+                git_dir,
+                (resolved.default_branch, resolved.base_ref),
+                resolved.pr_number,
+            )
             head = clones.rev(git_dir, f"refs/pull/{resolved.pr_number}/head")
             tip = clones.rev(git_dir, f"refs/heads/{resolved.default_branch}")
+            target = clones.rev(git_dir, f"refs/heads/{resolved.base_ref}")
         except CloneError as error:
             raise ScoreError(error.code, retryable=error.retryable) from None
         if head != resolved.head_sha:
             raise ScoreError("head_moved", retryable=True)
-        base = clones.merge_base(git_dir, tip, head)
+        # Not the default branch: a PR into an integration branch would then also
+        # carry everything on that branch that the default branch doesn't have yet.
+        base = clones.merge_base(git_dir, target, head)
         if base is None:
             return abstained(resolved, model, stamp, "no_merge_base")
         clones.prefetch_diff(git_dir, base, head)
