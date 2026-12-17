@@ -532,6 +532,12 @@ def _quantiles(values: Sequence[float]) -> dict[str, float | None]:
     }
 
 
+def _rate(rows: Sequence[Mapping[str, Any]], key: str) -> float | None:
+    """Return how often ``key`` is true, over the rows whose model reports it."""
+    known = [bool(r[key]) for r in rows if r.get(key) is not None]
+    return float(np.mean(known)) if known else None
+
+
 def _failure_breakdown(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     groups: dict[tuple[str, int | None, str], list[Mapping[str, Any]]] = defaultdict(list)
     for row in rows:
@@ -613,17 +619,11 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             "abstention_reasons": dict(
                 Counter(str(r.get("abstention_reason")) for r in mine if r["outcome"] == ABSTAINED)
             ),
-            "flag_rate": float(np.mean([bool(r.get("flagged")) for r in scored]))
-            if scored
-            else None,
+            "flag_rate": _rate(scored, "flagged"),
             "mean_probability": float(np.mean([r["probability"] for r in scored]))
             if scored
             else None,
-            "reader_answer_rate": float(
-                np.mean([bool(r.get("reader_answer_obtained")) for r in scored])
-            )
-            if scored
-            else None,
+            "reader_answer_rate": _rate(scored, "reader_answer_obtained"),
             "latency_ms_terminal": _quantiles([r["latency_ms"] for r in terminal]),
         }
     return out

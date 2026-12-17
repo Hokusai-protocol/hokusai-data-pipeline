@@ -41,6 +41,7 @@ from src.api.services.usage_charges import UsageChargeClient, UsageChargeError
 from src.arbiter.rework_live.clones import CloneCache
 from src.arbiter.rework_live.github import SHA_PATTERN, GitHubClient, GitHubError, parse_repo
 from src.arbiter.rework_live.scorer import MODEL_ID, ScoreError, load_live_model, score_revision
+from src.arbiter.rework_live.watch import watch_loop
 
 logger = logging.getLogger(__name__)
 
@@ -205,7 +206,7 @@ class ReworkRiskService:
         """Return (HTTP status, body): 200 with a result, or 202 while it is computed."""
         wanted = parse_inputs(inputs)
         try:
-            model = self._model_loader()
+            model = await asyncio.to_thread(self._model_loader)  # the first load takes seconds
         except ScoreError:
             raise ReworkRiskError(
                 503, "model_unavailable", "The Rework Risk model is not loaded"
@@ -345,7 +346,10 @@ class ReworkRiskService:
         if self._queue is not None:
             return
         self._queue = asyncio.Queue()
-        self._workers = [asyncio.create_task(self._work()) for _ in range(WORKERS)]
+        self._workers = [
+            *(asyncio.create_task(self._work()) for _ in range(WORKERS)),
+            asyncio.create_task(watch_loop(self._model_loader, self.github, self.clones)),
+        ]
         asyncio.create_task(self._resume())
 
     async def stop(self) -> None:
@@ -406,6 +410,10 @@ class ReworkRiskService:
             return
         started = time.perf_counter()
         try:
+            model = await asyncio.to_thread(self._model_loader)
+            if model.version != claimed.model_version:
+                # Queued before the served model changed. A new request scores the current one.
+                raise ScoreError("model_version_changed", retryable=True)
             resolved = await self.github.resolve_pr(claimed.repo, claimed.pr_number)
             if resolved.head_sha != claimed.head_sha:
                 raise ScoreError("head_moved", retryable=False)

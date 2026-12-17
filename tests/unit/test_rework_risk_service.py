@@ -651,3 +651,31 @@ def test_the_client_calls_the_auth_service_sponsorship_route():
     path = "/api/v1/usage-charges/installations/42/sponsorship"
     assert [(method, url) for method, url, _ in seen] == [("PUT", path), ("DELETE", path)]
     assert json.loads(seen[0][2]) == {"account_login": "acme"}
+
+
+def test_a_score_queued_for_another_model_version_is_not_run(env):
+    """A switch or a rollback must not store one model's score under the other's name."""
+    service, _, billing, scorer, _, factory = env
+    _, body = run(service.request_score(INPUTS, caller=Caller(api_key_id="k1")))
+
+    class Switched(FakeModel):
+        version = "rework-risk/0.3.0"
+
+    service._model_loader = lambda: Switched()
+    run(service.run_score(score_ids(factory)[0]))
+    assert scorer.calls == 0
+    assert billing.calls == [("authorize", "ch-0"), ("release", "ch-0")]
+    status, again = run(service.request_score(INPUTS, caller=Caller(api_key_id="k1")))
+    assert status == 202 and again["model_version"] == "rework-risk/0.3.0"
+
+
+def test_a_provider_failure_charges_nothing_and_can_be_retried(env):
+    service, _, billing, scorer, _, factory = env
+    _, body = run(service.request_score(INPUTS, caller=Caller(api_key_id="k1")))
+    scorer.raise_error = ScoreError("provider_unavailable", retryable=True)
+    run(service.run_score(score_ids(factory)[0]))
+    assert billing.calls == [("authorize", "ch-0"), ("release", "ch-0")]
+    scorer.raise_error = None
+    run(service.request_score(INPUTS, caller=Caller(api_key_id="k1")))
+    run(service.run_score(score_ids(factory)[0]))
+    assert billing.calls[-1] == ("commit", "ch-1")

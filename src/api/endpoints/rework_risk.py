@@ -3,7 +3,7 @@
 ``POST /api/v1/models/rework-risk/predict`` takes the generic predict body::
 
     {"inputs": {"repo": "owner/name", "pr_number": 123, "expected_head_sha": "<40 hex>"},
-     "options": {"model_version": "rework-risk/0.2.0"}}
+     "options": {"model_version": "rework-risk/0.3.0"}}
 
 and answers 200 with a result, or 202 with ``inference_log_id`` and a
 ``poll_url`` while the revision is scored. ``GET .../scores/{inference_log_id}``
