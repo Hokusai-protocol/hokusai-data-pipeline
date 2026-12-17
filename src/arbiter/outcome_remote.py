@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # ruff: noqa: ANN101, T201 - self needs no annotation; a CLI prints
-"""Train and score the HOK-3555 text models on Tinker, from a self-contained bundle.
+"""Train and score the HOK-3555 and HOK-3625 text models on Tinker, from a self-contained bundle.
 
-``outcome_learning_curve.py bundle`` copies this file into a folder with the data it
-needs. There it runs with Python 3.11 and ``requirements.txt`` alone::
+``outcome_learning_curve.py bundle`` or ``outcome_scale.py bundle`` copies this file into a
+folder with the data it needs. There it runs with Python 3.11 and ``requirements.txt`` alone::
 
   export TINKER_API_KEY=...
   python outcome_remote.py smoke     # about 10 minutes: speed, throttling, loss
@@ -18,6 +18,11 @@ text is sent. The free tier pauses for an hour or more at a time. That is waited
 a run that loses its session continues from its last checkpoint. Billing, model, cap and
 unknown errors stop the run. Nothing written here holds PR text, and errors are recorded
 by type only.
+
+A bundle whose manifest sets ``keep_weights`` keeps each trained run's best weights: the
+sampler and an export lose their expiry, the export is downloaded to ``results/weights``
+with its checksums, and the kept sampler must score 10 rows again as it did. A run that
+names a ``sampler`` trains nothing and scores its rows with those kept weights.
 """
 
 from __future__ import annotations
@@ -25,12 +30,14 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import json
 import math
 import os
 import sys
 import threading
 import time
+import urllib.request
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -58,6 +65,8 @@ IN_FLIGHT = 2  # steps submitted ahead, so that none misses a server clock cycle
 STATE_TTL = 7 * 24 * 3600
 MAX_WAIT = 1800.0
 MAX_LOST = 3  # errors in a row, without progress, that a lost session may explain
+KEEP_CHECK_ROWS = 10  # rows the kept sampler scores again
+KEEP_TOLERANCE = 0.05  # the most a kept sampler's log-odds may move on those rows
 
 
 class ModelError(Exception):
@@ -70,6 +79,10 @@ class SpendCapError(Exception):
 
 class StoppedError(Exception):
     """Another run hit an error that stops everything."""
+
+
+class WeightsError(Exception):
+    """Kept weights are missing, unreadable or score differently. A person must look."""
 
 
 # --------------------------------------------------------------------------- files
@@ -188,6 +201,9 @@ class Session(Protocol):
     def save_sampler(self, name: str) -> str:
         """Save weights to score with, and return where."""
 
+    def save_external(self, name: str) -> str:
+        """Save the weights in a downloadable format, and return where."""
+
 
 class Backend(Protocol):
     """The training service."""
@@ -197,6 +213,12 @@ class Backend(Protocol):
     def resume(self, state: str) -> Session: ...
 
     def delete(self, state: str) -> None: ...
+
+    def keep(self, path: str) -> None:
+        """Remove a checkpoint's expiry."""
+
+    def download(self, path: str, folder: Path) -> dict[str, str]:
+        """Download an export into ``folder``. Returns each file's SHA-256 by relative path."""
 
     def logits(self, prompts: Sequence[Prompt], sampler: str | None = None) -> list[float]: ...
 
@@ -274,6 +296,9 @@ class TinkerSession:
     def save_sampler(self, name: str) -> str:
         return self._client.save_weights_for_sampler(name, ttl_seconds=STATE_TTL).result().path
 
+    def save_external(self, name: str) -> str:
+        return self._client.save_weights_external(name, ttl_seconds=STATE_TTL).result().path
+
 
 class TinkerBackend:
     """One session on Tinker's free model. The key comes from ``TINKER_API_KEY`` only.
@@ -306,11 +331,20 @@ class TinkerBackend:
             self._service.create_training_client_from_state_with_optimizer(state).result()
         )
 
-    def delete(self, state: str) -> None:
+    def _rest(self) -> Any:
         import tinker
 
-        client = tinker.RestClient(api_key=self._key)
-        client.delete_checkpoint_from_tinker_path(state).result()
+        return tinker.RestClient(api_key=self._key)
+
+    def delete(self, state: str) -> None:
+        self._rest().delete_checkpoint_from_tinker_path(state).result()
+
+    def keep(self, path: str) -> None:
+        self._rest().set_checkpoint_ttl_from_tinker_path(path, None).result()
+
+    def download(self, path: str, folder: Path) -> dict[str, str]:
+        urls = self._rest().get_external_weights_urls(path).result().urls
+        return download_files(urls, folder)
 
     def close(self) -> None:
         self._service.close("success").result(timeout=60)
@@ -446,16 +480,20 @@ class Runner:
         if self.done(run):
             return
         started = time.monotonic()
-        best = None
-        if run["stage"] != "base":
+        best = run.get("sampler")  # kept weights from an earlier bundle: nothing to train
+        trains = best is None and run["stage"] != "base"
+        if trains:
             # Its session ends before the scoring starts, so a run never holds two clients.
             with self._session() as backend:
                 best = self.train(run, backend)
         with self._session() as backend:
             self._score(run, lambda prompts: backend.logits(prompts, best))
+            kept: set[str] = set()
+            if trains and self.bundle.manifest.get("keep_weights"):
+                kept = self._keep(run, backend, best)
             seconds = round(time.monotonic() - started)
             append_jsonl(self.log(run), [{"done": True, "seconds": seconds}])
-            for path in self._saved(run):
+            for path in set(self._saved(run)) - kept:
                 quietly(backend.delete, path)
 
     @contextlib.contextmanager
@@ -469,8 +507,40 @@ class Runner:
     def _saved(self, run: Mapping[str, Any]) -> list[str]:
         """Return the checkpoints a run still needs: its last state and its best weights."""
         records = read_jsonl(self.log(run))
-        kept = {k: r[k] for r in records for k in ("state", "sampler") if k in r}
+        kept = {k: r[k] for r in records for k in ("state", "sampler", "external") if k in r}
         return list(kept.values())
+
+    def _keep(self, run: Mapping[str, Any], backend: Backend, sampler: str) -> set[str]:
+        """Keep a run's best weights, download their export and check both. Returns the paths.
+
+        Done once: a retry after a recorded ``kept`` finds it and does nothing again.
+        """
+        records = read_jsonl(self.log(run))
+        done = [r["kept"] for r in records if "kept" in r]
+        if done:
+            return {done[-1]["sampler"], done[-1]["external"]}
+        external = [r["external"] for r in records if "external" in r][-1]
+        for path in (sampler, external):
+            backend.keep(path)
+        folder = self.out / "weights" / run["name"]
+        try:
+            files = backend.download(external, folder)
+        except OSError as error:  # a dropped download: retried later, with fresh URLs
+            raise ConnectionError(type(error).__name__) from error
+        check_weights(folder, files)
+        scores = {
+            r["id"]: r["answer"] for r in read_jsonl(self.out / f"scores-{run['name']}.jsonl")
+        }
+        rows = self.bundle.part(run, "score")[:KEEP_CHECK_ROWS]
+        prompts = [self.bundle.prompt(i) for i in rows]
+        again = self._ask(lambda p: backend.logits(p, sampler), prompts, train=False)
+        before = [scores[str(self.bundle.ids[i])] for i in rows]
+        moved = float(np.max(np.abs(np.subtract(again, before)))) if len(rows) else 0.0
+        if moved > KEEP_TOLERANCE:
+            raise WeightsError(f"the kept sampler's log-odds moved by {moved:.3f}")
+        record = {"sampler": sampler, "external": external, "files": files, "moved": moved}
+        append_jsonl(self.log(run), [{"kept": record}])
+        return {sampler, external}
 
     def progress(self, run: Mapping[str, Any]) -> int:
         """Return a number that grows with every checkpoint and every scored batch."""
@@ -537,7 +607,7 @@ class Runner:
                 loss = self._validate(session, held, weights)
                 record["validation"] = loss
                 if not losses or loss < min(losses):
-                    record["sampler"] = session.save_sampler(f"best-{step}")
+                    record.update(self._save_best(session, step))
                 losses.append(loss)
             record["state"] = session.save(f"step-{step}")
             replaced = set(self._saved(run))
@@ -547,12 +617,64 @@ class Runner:
                 quietly(backend.delete, path)
         return [r["sampler"] for r in past if "sampler" in r][-1]
 
+    def _save_best(self, session: Session, step: int) -> dict[str, str]:
+        """Save the best weights so far: to score with, and as an export if they are kept."""
+        saved = {"sampler": session.save_sampler(f"best-{step}")}
+        if self.bundle.manifest.get("keep_weights"):
+            saved["external"] = session.save_external(f"best-{step}")
+        return saved
+
     def _validate(self, session: Session, held: np.ndarray, weights: np.ndarray) -> float:
         logits: list[float] = []
         for start in range(0, len(held), SCORE_ROWS):
             prompts = [self.bundle.prompt(i) for i in held[start : start + SCORE_ROWS]]
             logits += self._ask(session.logits, prompts, train=True)
         return validation_loss(logits, self.bundle.labels[held], weights[held])
+
+
+def download_files(urls: Mapping[str, str], folder: Path) -> dict[str, str]:
+    """Download signed URLs into an owner-only folder. Returns each file's SHA-256."""
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    found = {}
+    for name, url in sorted(urls.items()):
+        target = (folder / name).resolve()
+        if folder.resolve() not in target.parents:
+            raise WeightsError("an export file would land outside its folder")
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        digest = hashlib.sha256()
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        # A signed https URL from the service.
+        with urllib.request.urlopen(url, timeout=300) as response, os.fdopen(fd, "wb") as f:  # noqa: S310
+            for block in iter(lambda: response.read(1 << 20), b""):
+                digest.update(block)
+                f.write(block)
+        found[name] = digest.hexdigest()
+    return found
+
+
+def check_weights(folder: Path, files: Mapping[str, str]) -> None:
+    """Raise unless the export has a readable safetensors file and every checksum matches."""
+    readable = 0
+    for name, expected in files.items():
+        path = folder / name
+        digest = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                digest.update(block)
+        if digest.hexdigest() != expected:
+            raise WeightsError("a downloaded weights file does not match its checksum")
+        if name.endswith(".safetensors"):
+            with open(path, "rb") as f:
+                size = int.from_bytes(f.read(8), "little")
+                if size > path.stat().st_size - 8:
+                    raise WeightsError("a safetensors header is longer than its file")
+                try:
+                    header = json.loads(f.read(size))
+                except (json.JSONDecodeError, UnicodeDecodeError) as error:
+                    raise WeightsError("a safetensors header does not parse") from error
+            readable += any(k != "__metadata__" for k in header)
+    if not readable:
+        raise WeightsError("the export holds no readable safetensors tensors")
 
 
 def quietly(clean_up: Callable, *args: Any) -> None:
@@ -645,7 +767,7 @@ def smoke(runner: Runner, steps: int = 8) -> dict[str, Any]:
     rng = np.random.default_rng(0)
     question = np.array(bundle.manifest["empty_question"])
     yes, no = bundle.manifest["yes"], bundle.manifest["no"]
-    length = 4000 - len(question)
+    length = bundle.manifest.get("prompt_tokens", 4000) - len(question)
     made_up = [
         Prompt(np.concatenate([rng.integers(1000, 150_000, length), question]), yes, no)
         for _ in range(SCORE_ROWS)
@@ -657,6 +779,7 @@ def smoke(runner: Runner, steps: int = 8) -> dict[str, Any]:
         value = call()
         return value, max(time.monotonic() - started, 1e-9)
 
+    keeps = bool(bundle.manifest.get("keep_weights"))
     pauses = count_pauses()
     tokens = 0
     losses = []
@@ -673,13 +796,26 @@ def smoke(runner: Runner, steps: int = 8) -> dict[str, Any]:
         train_rate = tokens / max(time.monotonic() - started, 1e-9)
         by_trainer, forward = timed(lambda: runner._ask(session.logits, made_up, train=True))
         state, sampler = session.save("smoke"), session.save_sampler("smoke")
+        external = session.save_external("smoke") if keeps else None
     with runner._session() as backend:
         by_sampler, sampled = timed(
             lambda: runner._ask(lambda p: backend.logits(p, sampler), made_up, train=False)
         )
         backend.resume(state)
-        for path in (state, sampler):
-            quietly(backend.delete, path)
+        export: dict[str, Any] = {}
+        if external is not None:
+            # The calls a kept run makes, on made-up weights that are deleted afterwards.
+            backend.keep(sampler)
+            folder = runner.out / "weights" / "smoke"
+            files = backend.download(external, folder)
+            check_weights(folder, files)
+            size = sum((folder / name).stat().st_size for name in files)
+            export = {"files": len(files), "megabytes": round(size / 1e6)}
+            for name in files:
+                (folder / name).unlink()
+        for path in (state, sampler, external):
+            if path is not None:
+                quietly(backend.delete, path)
     difference = float(np.abs(np.subtract(by_trainer, by_sampler)).max())
     rates = {"train": train_rate, "validate": size / forward, "score": size / sampled}
     return {
@@ -687,12 +823,13 @@ def smoke(runner: Runner, steps: int = 8) -> dict[str, Any]:
         "largest_difference_between_scorers": round(difference, 3),
         "loss_by_step": losses,
         "queue_states": dict(pauses),
+        "kept_weights_export": export,
     }
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI. Returns 2 when an error that needs a person stopped it."""
-    p = argparse.ArgumentParser(description="Train and score the HOK-3555 models on Tinker.")
+    p = argparse.ArgumentParser(description="Train and score the outcome models on Tinker.")
     p.add_argument("command", choices=("smoke", "train"))
     p.add_argument("--workers", type=int, default=1, help="runs at once; the docs give no limit")
     args = p.parse_args(argv)
