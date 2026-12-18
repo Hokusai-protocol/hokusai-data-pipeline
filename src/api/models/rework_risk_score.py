@@ -98,7 +98,36 @@ class ReworkRiskScoreRequest(Base):
     charge_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # reserved | committed | released | not_owner | unbilled | settle_failed
     charge_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # The consent that allowed a private read (HOK-3734). The worker checks it again.
+    consent_id: Mapped[str | None] = mapped_column(
+        Uuid, ForeignKey("rework_risk_consents.id"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_now
     )
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ReworkRiskConsent(Base):
+    """A private repo's consent to scoring, recorded by the website (HOK-3734).
+
+    An admin of the repo agreed to one version of the disclosure (who reads the
+    PR and what Hokusai keeps). A score request for a private repo names one of
+    these; the API checks it names the same installation and repo and the current
+    disclosure before it reads anything from GitHub. Withdrawing keeps the row,
+    so past scores stay explained, and stops new reads.
+    """
+
+    __tablename__ = "rework_risk_consents"
+
+    id: Mapped[str] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    github_installation_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    repo: Mapped[str] = mapped_column(String(140), nullable=False)
+    disclosure_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Who agreed, as the website names them (a GitHub login or its own user id).
+    consented_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    consented_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_now
+    )

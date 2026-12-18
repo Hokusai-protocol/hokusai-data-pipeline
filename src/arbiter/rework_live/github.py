@@ -1,8 +1,9 @@
 # ruff: noqa: ANN101, ANN102 - self and cls need no annotation
-"""GitHub reads for one public PR: a port of the SDK's single-PR capture.
+"""GitHub reads for one PR: a port of the SDK's single-PR capture.
 
 ``resolve_pr`` reads identity and visibility only, never PR text, so a private
-repository is refused before anything private is fetched. ``capture_evidence``
+repository is refused before anything private is fetched, unless the client
+was made for a consented private read (``allow_private``, HOK-3734). ``capture_evidence``
 then reads the PR's text, reviews, edits, commits and timeline with the SDK's
 GraphQL fields and its strict pagination (``capturePrEvidence`` in
 ``feature-capture.ts``).
@@ -88,6 +89,7 @@ class ResolvedPr:
     author_login: str | None
     author_type: str | None
     disk_usage_kb: int | None
+    is_private: bool = False
 
 
 def parse_repo(repo: str) -> tuple[str, str]:
@@ -99,7 +101,11 @@ def parse_repo(repo: str) -> tuple[str, str]:
 
 
 class GitHubClient:
-    """Async GraphQL reads with a token from ``REWORK_RISK_GITHUB_TOKEN``."""
+    """Async GraphQL reads with a token from ``REWORK_RISK_GITHUB_TOKEN``.
+
+    That shared token reads public repos only. ``with_token`` makes a client for an
+    installation's token; only one made with ``allow_private`` reads a private repo.
+    """
 
     def __init__(
         self,
@@ -107,10 +113,18 @@ class GitHubClient:
         *,
         timeout: float = 15.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        allow_private: bool = False,
     ) -> None:
         self._token = token if token is not None else os.getenv(TOKEN_VARIABLE, "")
         self._timeout = timeout
         self._transport = transport
+        self.allow_private = allow_private
+
+    def with_token(self, token: str, *, allow_private: bool = False) -> GitHubClient:
+        """Return a client like this one that reads with ``token``."""
+        return GitHubClient(
+            token, timeout=self._timeout, transport=self._transport, allow_private=allow_private
+        )
 
     @property
     def configured(self) -> bool:
@@ -171,7 +185,8 @@ class GitHubClient:
     async def resolve_pr(self, repo: str, pr_number: int) -> ResolvedPr:
         """Identity, visibility and the current head. Reads no PR text."""
         found = await self._repository(repo, _RESOLVE_FIELDS, ",$number:Int!", number=pr_number)
-        if found.get("isPrivate") or found.get("visibility") != "PUBLIC":
+        private = bool(found.get("isPrivate")) or found.get("visibility") != "PUBLIC"
+        if private and not self.allow_private:
             raise GitHubError("private_repository", retryable=False)
         pr = found.get("pullRequest")
         branch = found.get("defaultBranchRef") or {}
@@ -195,6 +210,7 @@ class GitHubClient:
             author_login=author.get("login"),
             author_type=author.get("__typename"),
             disk_usage_kb=found.get("diskUsage"),
+            is_private=private,
         )
 
     async def _drain(

@@ -113,7 +113,7 @@ Errors are JSON: `{"error": "<code>", "message": "...", ...}`. You are not charg
 |---|---|---|
 | 401 | (auth) | Missing or invalid API key. |
 | 402 | `insufficient_funds` | Top up the balance on your account or organization. |
-| 403 | `private_repository` | Private repositories are not supported in this release. |
+| 403 | `private_repository` | API keys score public repositories only. |
 | 404 | `not_found` | Check `repo` and `pr_number`. |
 | 404 | `score_not_found` | The `inference_log_id` belongs to another key, or does not exist. |
 | 409 | `head_sha_mismatch` | The PR moved past `expected_head_sha`. The response holds `current_head_sha`. |
@@ -147,7 +147,8 @@ description and diff to Tinker (Thinking Machines), which runs our model. Before
 links, issue numbers and the repository's full name from all of the text, and email addresses, user
 names and the project's name from the title and description. It does not look for secrets in the
 diff. It stores and logs only identifiers (`repo`, `pr_number`, head SHA), the score and its
-metadata, never PR text.
+metadata, never PR text. The same holds for private repos scored through the GitHub App (below):
+their clone exists only while the score runs, and a crash is logged by its error type only.
 
 ## GitHub installations (internal)
 
@@ -160,6 +161,55 @@ The website scores PRs for GitHub App installations through these routes. They t
 | `DELETE /api/v1/models/rework-risk/installations/{id}` | Withdraws it after an uninstall. Only an auth admin can undo this, so don't use it to pause. |
 | `POST /api/v1/models/rework-risk/installations/{id}/scores` | Same body, answers and errors as `/predict`. |
 | `GET /api/v1/models/rework-risk/installations/{id}/scores/{inference_log_id}` | Polls a request made for that installation. |
+| `POST /api/v1/models/rework-risk/installations/{id}/consents` | Records an admin's consent to scoring one private repo. Works with scoring off. |
+| `DELETE /api/v1/models/rework-risk/installations/{id}/consents/{consent_id}` | Withdraws it. Safe to repeat. Works with scoring off. |
+
+### Reading GitHub
+
+An installation's request reads GitHub with a short-lived token for that installation, limited to
+the one repo. GitHub refuses the token when the repo is not in the installation, so one installation
+never reads another's repo. API keys read public repos with the shared token, as before.
+
+If the token can't be had for a reason that says nothing about the repo (the App's id or key is
+not set, GitHub refused the key, or GitHub is down), a request without consent falls back to the
+shared token, which reads public repos only. So public scoring keeps working before the App is set
+up. A request with consent never falls back: it gets the error (`503 github_app_unconfigured`, ...).
+`repository_not_accessible` never falls back: the installation does not have the repo.
+
+### Private repos (HOK-3734)
+
+A private repo is scored only for an installation, and only with a consent record kept here.
+
+1. When an admin agrees to the disclosure, the website records it:
+
+   ```json
+   POST /installations/{id}/consents
+   {"repo": "acme/app", "disclosure_version": "2026-12-18", "consented_by": "<GitHub login>",
+    "consented_at": "2026-12-18T10:00:00Z"}
+   ```
+
+   It answers `201` with `consent_id`. Only the current disclosure version is accepted (`409
+   disclosure_outdated` otherwise, with the current `disclosure_version`). `consented_at` is optional
+   and needs a time zone. The website checks that the person administers the repo before this.
+2. Each score request for that repo names the record and the version the admin saw:
+
+   ```json
+   POST /installations/{id}/scores
+   {"inputs": {"repo": "acme/app", "pr_number": 12},
+    "consent": {"id": "<consent_id>", "disclosure_version": "2026-12-18"}}
+   ```
+
+   The API checks, before asking GitHub for anything (not even a token), that the record exists for
+   this installation, names this repo, is for the current disclosure, matches the version sent, and
+   has not been withdrawn. Otherwise it answers `403 consent_required`. The worker checks again
+   before it reads the PR, so a withdrawal stops a score that is still queued.
+3. Send `consent` for every private repo. A request without it for a repo that turns out to be
+   private is refused with `consent_required` (`reason: missing`) after reading only the repo's
+   visibility, never PR text.
+
+The current disclosure version is `CURRENT_DISCLOSURE_VERSION` in `src/arbiter/rework_consent.py`.
+It must equal `DISCLOSURE_VERSION` in the website's `lib/rework-check/disclosure.ts`; bump both
+together, and existing consents stop allowing scores until the admin agrees again.
 
 The result is the same shared score the API returns for that head. The auth service decides who
 pays. Besides the errors above, expect:
@@ -171,6 +221,10 @@ pays. Besides the errors above, expect:
 | 409 | `installation_inactive` | It was withdrawn. An admin must restore it. |
 | 409 | `sponsored_usage_disabled` | Sponsored scoring is turned off. |
 | 429 | `usage_cap_reached`, `provider_spend_cap_reached` | A usage cap is full. |
+| 403 | `consent_required` | A private repo without a consent that holds. `reason` is `missing`, `unknown`, `withdrawn`, `repo_mismatch`, `disclosure_outdated` or `disclosure_mismatch`; `disclosure_version` is the current one. Also a poll's `error` if the consent was withdrawn while queued. |
+| 404 | `repository_not_accessible` | The installation does not have this repo (or the App lacks a permission). |
+| 404 | `consent_not_found` | Withdrawing a consent this installation does not have. |
+| 503 | `github_app_unconfigured`, `github_app_rejected` | The App's id or key is not set, or GitHub refused it. |
 
 ## Operations
 
@@ -197,7 +251,11 @@ pays. Besides the errors above, expect:
 - **The daily watch.** Ten merged public PRs are scored 10 minutes after the API starts and every 24 hours
   after that, for about 4 cents a run. `REWORK_RISK_WATCH_HOURS=0` turns it off.
 - **Configuration.**
-  - `REWORK_RISK_GITHUB_TOKEN`: a read-only token for public data.
+  - `REWORK_RISK_GITHUB_TOKEN`: a read-only token for public data, used for API keys.
+  - `REWORK_RISK_GITHUB_APP_ID`, `REWORK_RISK_GITHUB_APP_PRIVATE_KEY`: the GitHub App, for
+    installation requests. Unset (or `unset`), installations score public repos with the shared
+    token, and private repos answer `github_app_unconfigured`.
+    Private repos need the App's **Repository contents: read** permission, to clone them.
   - `TINKER_API_KEY`: the fine-tuned model.
   - `ANTHROPIC_API_KEY`: only for a rollback to 0.2.0.
   - `REWORK_RISK_SERVICE_TOKEN` (optional): the website's token for the installation routes.

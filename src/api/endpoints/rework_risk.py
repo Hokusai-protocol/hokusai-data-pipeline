@@ -11,6 +11,10 @@ returns the same body for the key that asked.
 
 ``/installations/{installation_id}/scores`` is the same request made for a GitHub
 App installation. Only the website calls it, with ``REWORK_RISK_SERVICE_TOKEN``.
+For a private repo the body also names a consent the website recorded through
+``/installations/{installation_id}/consents`` (HOK-3734)::
+
+    {"inputs": {...}, "consent": {"id": "<consent_id>", "disclosure_version": "2026-12-18"}}
 
 The route is mounted before the generic ``/{model_id}/predict`` so it wins for
 this model id. With ``REWORK_RISK_ENABLED`` unset it answers as an unknown
@@ -20,6 +24,7 @@ model, which is the rollback switch.
 from __future__ import annotations
 
 import os
+from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -31,6 +36,7 @@ from src.api.middleware.validation_logging import emit_rework_risk_rejection
 from src.api.services.rework_risk import (
     RETRY_AFTER_SECONDS,
     Caller,
+    ConsentClaim,
     ReworkRiskError,
     get_rework_risk_service,
 )
@@ -170,18 +176,80 @@ async def _set_sponsorship(
     return _render(200, body)
 
 
+class ConsentReference(BaseModel):
+    """The consent that allows a private read, and the disclosure version the admin saw."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID  # noqa: A003 - the field the website sends
+    disclosure_version: str = Field(..., min_length=1, max_length=32)
+
+
+class InstallationScoreRequest(ReworkRiskRequest):
+    """The predict body, plus the consent for a private repo."""
+
+    consent: ConsentReference | None = None
+
+
+class ConsentRecord(BaseModel):
+    """An admin's consent to scoring one private repo, as the website collected it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repo: str = Field(..., min_length=3, max_length=140)
+    disclosure_version: str = Field(..., min_length=1, max_length=32)
+    consented_by: str = Field(..., min_length=1, max_length=255)
+    consented_at: datetime | None = None
+
+
+@installations.post("/consents")
+async def record_consent(
+    request: Request, installation_id: InstallationId, payload: ConsentRecord
+) -> JSONResponse:
+    """Record consent for one private repo. Works with scoring off."""
+    try:
+        body = await get_rework_risk_service().record_consent(
+            installation_id,
+            repo=payload.repo,
+            disclosure_version=payload.disclosure_version,
+            consented_by=payload.consented_by,
+            consented_at=payload.consented_at,
+        )
+    except ReworkRiskError as error:
+        return _error(request, error)
+    return _render(201, body)
+
+
+@installations.delete("/consents/{consent_id}")
+async def withdraw_consent(
+    request: Request, installation_id: InstallationId, consent_id: UUID
+) -> JSONResponse:
+    """Withdraw a consent. Safe to repeat, and works with scoring off, so it is never lost."""
+    try:
+        body = await get_rework_risk_service().withdraw_consent(installation_id, consent_id)
+    except ReworkRiskError as error:
+        return _error(request, error)
+    return _render(200, body)
+
+
 @installations.post("/scores")
 async def score_for_installation(
-    request: Request, installation_id: InstallationId, payload: ReworkRiskRequest
+    request: Request, installation_id: InstallationId, payload: InstallationScoreRequest
 ) -> JSONResponse:
-    """Score an open public PR for an installation, as ``/predict`` does for a key."""
+    """Score an open PR for an installation; a private one needs ``consent``."""
     if not enabled():
         return _disabled()
+    consent = (
+        ConsentClaim(payload.consent.id, payload.consent.disclosure_version)
+        if payload.consent
+        else None
+    )
     try:
         status, body = await get_rework_risk_service().request_score(
             payload.inputs,
             caller=Caller(github_installation_id=installation_id),
             options=payload.options,
+            consent=consent,
         )
     except ReworkRiskError as error:
         return _error(request, error)

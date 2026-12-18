@@ -17,6 +17,14 @@ The caller polls ``GET /api/v1/models/rework-risk/scores/{inference_log_id}``.
 
 A caller is an API key or a GitHub App installation. Installations are asked
 for by the website with its service token; everything after that is shared.
+
+Reading GitHub (HOK-3734). An API key reads public repos with the shared token.
+An installation reads with a short-lived token for itself and the one repo,
+and may read a private repo only with a consent record the website created
+here: it must name the installation, the repo and the current disclosure, and
+not be withdrawn. That check runs before anything is read from GitHub, and the
+worker runs it again before it reads the PR. A private repo's clone lives only
+for its job, and nothing from its PR but the score is kept or logged.
 """
 
 from __future__ import annotations
@@ -35,11 +43,27 @@ from sqlalchemy import and_, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from src.api.models.rework_risk_score import ReworkRiskScore, ReworkRiskScoreRequest
+from src.api.models.rework_risk_score import (
+    ReworkRiskConsent,
+    ReworkRiskScore,
+    ReworkRiskScoreRequest,
+)
 from src.api.services.contributor_logger import ContributorLogger
 from src.api.services.usage_charges import UsageChargeClient, UsageChargeError
-from src.arbiter.rework_live.clones import CloneCache
-from src.arbiter.rework_live.github import SHA_PATTERN, GitHubClient, GitHubError, parse_repo
+from src.arbiter.rework_consent import (
+    CURRENT_DISCLOSURE_VERSION,
+    ConsentError,
+    check_consent_record,
+)
+from src.arbiter.rework_live.clones import CloneCache, PrivateCloneCache
+from src.arbiter.rework_live.github import (
+    SHA_PATTERN,
+    GitHubClient,
+    GitHubError,
+    ResolvedPr,
+    parse_repo,
+)
+from src.arbiter.rework_live.github_app import GitHubAppTokens
 from src.arbiter.rework_live.scorer import MODEL_ID, ScoreError, load_live_model, score_revision
 from src.arbiter.rework_live.watch import watch_loop
 
@@ -75,7 +99,45 @@ _GITHUB_ERRORS: dict[str, tuple[int, str]] = {
     "github_rate_limited": (503, "GitHub rate limit reached; retry later"),
     "github_unconfigured": (503, "Rework Risk scoring is not configured"),
     "github_error": (502, "GitHub returned an unexpected answer"),
+    "repository_not_accessible": (404, "The installation cannot read this repository"),
+    "github_app_unconfigured": (503, "The GitHub App is not configured for scoring"),
+    "github_app_rejected": (503, "GitHub refused the App's credentials"),
 }
+
+
+# Minting an installation token failed in a way that says nothing about the repo: the App
+# is not set up, GitHub refused its key, or GitHub is down. A public repo is then read with
+# the shared token, as before HOK-3734; a private one is refused with the error.
+# ``repository_not_accessible`` is not here: the installation does not have the repo.
+_SHARED_FALLBACK = frozenset(
+    {
+        "github_app_unconfigured",
+        "github_app_rejected",
+        "github_timeout",
+        "github_unavailable",
+        "github_rate_limited",
+        "github_error",
+    }
+)
+
+
+def consent_required(reason: str) -> ReworkRiskError:
+    """Refuse a private repo without a consent that holds. ``reason`` says what to fix."""
+    return ReworkRiskError(
+        403,
+        "consent_required",
+        "This private repository needs a current consent to be scored",
+        reason=reason,
+        disclosure_version=CURRENT_DISCLOSURE_VERSION,
+    )
+
+
+@dataclass(frozen=True)
+class ConsentClaim:
+    """The consent the website says allows a private read, and the version it showed."""
+
+    consent_id: UUID
+    disclosure_version: str
 
 
 def _billing_error(error: UsageChargeError) -> ReworkRiskError:
@@ -91,6 +153,25 @@ def _now() -> datetime:
 
 def _subject_key(repo: str, pr_number: int, head_sha: str, model_version: str) -> str:
     return f"github:{repo.lower()}#{pr_number}@{head_sha}:{model_version}"
+
+
+@dataclass
+class _Job:
+    """What one score job learned: whether the repo is private, and its private clone."""
+
+    private: bool = False
+    clones: PrivateCloneCache | None = None
+
+
+@dataclass(frozen=True)
+class _Reader:
+    """How a worker reads: the client, a token for a private clone, and for whom."""
+
+    client: GitHubClient
+    clone_token: str | None
+    for_installation: bool
+    # Why a consented installation could not read; reported if the repo is private.
+    private_error: GitHubError | None = None
 
 
 @dataclass(frozen=True)
@@ -165,10 +246,14 @@ class ReworkRiskService:
         scorer: Callable[..., Any] = score_revision,
         model_loader: Callable[[], Any] = load_live_model,
         contributor_logger: ContributorLogger | None = None,
+        app_tokens: GitHubAppTokens | None = None,
+        private_clones: Callable[[str], PrivateCloneCache] = PrivateCloneCache,
     ) -> None:
         self._logger = contributor_logger or ContributorLogger()
         self._session_factory = session_factory
         self.github = github or GitHubClient()
+        self.app_tokens = app_tokens or GitHubAppTokens.from_env()
+        self._private_clones = private_clones
         self.billing = billing or UsageChargeClient.from_env(timeout=10.0)
         self.clones = clones or CloneCache()
         self._scorer = scorer
@@ -202,9 +287,13 @@ class ReworkRiskService:
         *,
         caller: Caller,
         options: dict[str, Any] | None = None,
+        consent: ConsentClaim | None = None,
     ) -> tuple[int, dict[str, Any]]:
         """Return (HTTP status, body): 200 with a result, or 202 while it is computed."""
         wanted = parse_inputs(inputs)
+        installation_id = caller.github_installation_id
+        if consent is not None and installation_id is None:
+            raise ReworkRiskError(422, "unsupported_input", "Only installations send consent")
         try:
             model = await asyncio.to_thread(self._model_loader)  # the first load takes seconds
         except ScoreError:
@@ -221,11 +310,7 @@ class ReworkRiskService:
             )
         if not self.billing.configured:
             raise ReworkRiskError(503, "billing_unavailable", "Billing is not configured")
-        try:
-            resolved = await self.github.resolve_pr(wanted.repo, wanted.pr_number)
-        except GitHubError as error:
-            status, message = _GITHUB_ERRORS.get(error.code, (502, "GitHub read failed"))
-            raise ReworkRiskError(status, error.code, message) from None
+        resolved = await self._resolve(wanted, installation_id, consent)
         if resolved.state != "OPEN":
             raise ReworkRiskError(422, "pr_not_open", "Only open pull requests are scored")
         if resolved.disk_usage_kb is not None and resolved.disk_usage_kb > MAX_REPO_KB:
@@ -248,7 +333,10 @@ class ReworkRiskService:
             lambda s: _get_or_create_score(s, resolved.repo, resolved.pr_number,
                                            resolved.head_sha, model.version)
         )  # fmt: skip
-        status = await self._db(lambda s: _add_request(s, request_id, score.id, caller, charge))
+        consent_id = consent.consent_id if consent is not None else None
+        status = await self._db(
+            lambda s: _add_request(s, request_id, score.id, caller, charge, consent_id)
+        )
         if status in TERMINAL:
             await self._settle(score.id)
         elif status == "failed":
@@ -260,6 +348,43 @@ class ReworkRiskService:
         else:
             self.enqueue(score.id)
         return await self.read_request(request_id, caller)
+
+    async def _resolve(
+        self, wanted: ScoreInput, installation_id: int | None, consent: ConsentClaim | None
+    ) -> ResolvedPr:
+        """Pin the PR's head with the caller's own reader. Reads no PR text."""
+        # Consent first: nothing is asked of GitHub, not even a token, before it holds.
+        if consent is not None:
+            await self._check_consent(
+                consent.consent_id, installation_id, wanted.repo, consent.disclosure_version
+            )
+        try:
+            reader = await self._request_reader(wanted.repo, installation_id, consent is not None)
+            return await reader.resolve_pr(wanted.repo, wanted.pr_number)
+        except GitHubError as error:
+            if error.code == "private_repository" and installation_id is not None:
+                raise consent_required("missing") from None
+            status, message = _GITHUB_ERRORS.get(error.code, (502, "GitHub read failed"))
+            raise ReworkRiskError(status, error.code, message) from None
+
+    async def _request_reader(
+        self, repo: str, installation_id: int | None, private_ok: bool
+    ) -> GitHubClient:
+        """Return the client a request reads with: the installation's own token if it can.
+
+        Without consent, a failed mint that says nothing about the repo falls back to the
+        shared token, which reads public repos only. With consent there is no fallback.
+        """
+        if installation_id is None:
+            return self.github
+        try:
+            token = await self.app_tokens.token(installation_id, repo, contents=private_ok)
+        except GitHubError as error:
+            if private_ok or error.code not in _SHARED_FALLBACK:
+                raise
+            logger.warning("rework risk: reading with the shared token: %s", error.code)
+            return self.github
+        return self.github.with_token(token, allow_private=private_ok)
 
     async def _authorize(
         self, request_id: UUID, caller: Caller, resolved: Any, model_version: str
@@ -319,6 +444,131 @@ class ReworkRiskService:
         if score.status == "failed":
             body["last_error"] = score.error_code
         return 202, body
+
+    # ------------------------------------------------------------------ consent
+
+    async def _check_consent(
+        self,
+        consent_id: UUID,
+        installation_id: int,
+        repo: str,
+        claimed_version: str | None,
+    ) -> None:
+        """Raise ``consent_required`` unless the record allows this installation to read repo."""
+        try:
+            await self._db(
+                lambda s: _verify_consent(s, consent_id, installation_id, repo, claimed_version)
+            )
+        except ConsentError as error:
+            raise consent_required(error.reason) from None
+
+    async def record_consent(
+        self,
+        installation_id: int,
+        *,
+        repo: str,
+        disclosure_version: str,
+        consented_by: str,
+        consented_at: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Store an admin's consent for one private repo. Asks nothing of GitHub.
+
+        The website has already checked that the person administers the repo.
+        Only the current disclosure is accepted.
+        """
+        try:
+            parse_repo(repo)
+        except ValueError:
+            raise ReworkRiskError(
+                422, "unsupported_input", "repo must be a GitHub owner/name"
+            ) from None
+        if disclosure_version != CURRENT_DISCLOSURE_VERSION:
+            raise ReworkRiskError(
+                409,
+                "disclosure_outdated",
+                "Consent must be to the current disclosure",
+                disclosure_version=CURRENT_DISCLOSURE_VERSION,
+            )
+        when = consented_at or _now()
+        if when.tzinfo is None:
+            raise ReworkRiskError(422, "unsupported_input", "consented_at needs a time zone")
+
+        def add(session: Session) -> ReworkRiskConsent:
+            row = ReworkRiskConsent(
+                github_installation_id=installation_id,
+                repo=repo,
+                disclosure_version=disclosure_version,
+                consented_by=consented_by,
+                consented_at=when,
+            )
+            session.add(row)
+            session.commit()
+            session.refresh(row)
+            session.expunge(row)
+            return row
+
+        row = await self._db(add)
+        return _consent_body(row)
+
+    async def withdraw_consent(self, installation_id: int, consent_id: UUID) -> dict[str, Any]:
+        """Withdraw a consent. Safe to repeat. Scores already queued on it are not read."""
+
+        def withdraw(session: Session) -> ReworkRiskConsent | None:
+            row = session.get(ReworkRiskConsent, consent_id)
+            if row is None or row.github_installation_id != installation_id:
+                return None
+            if row.withdrawn_at is None:
+                row.withdrawn_at = _now()
+                session.commit()
+                session.refresh(row)
+            session.expunge(row)
+            return row
+
+        row = await self._db(withdraw)
+        if row is None:
+            raise ReworkRiskError(404, "consent_not_found", "No such consent for this installation")
+        return _consent_body(row)
+
+    async def _worker_reader(self, score_id: UUID, repo: str) -> _Reader:
+        """Choose how the worker reads.
+
+        An installation whose consent still holds reads, private or public. Else a waiting
+        installation reads public only, with its own token, or the shared token when its
+        token cannot be had for a reason that says nothing about the repo (as requests do).
+        Else the shared token, for API keys.
+        """
+        waiting = await self._db(lambda s: _waiting_callers(s, score_id))
+        consent_error: GitHubError | None = None
+        for installation_id, consent_id, _ in waiting:
+            if installation_id is None or consent_id is None:
+                continue
+            try:
+                await self._check_consent(consent_id, installation_id, repo, None)
+                token = await self.app_tokens.token(installation_id, repo, contents=True)
+            except ReworkRiskError:
+                continue
+            except GitHubError as error:
+                consent_error = error
+                continue
+            return _Reader(self.github.with_token(token, allow_private=True), token, True)
+        last_error: GitHubError | None = None
+        shared_ok = not waiting or any(api_key_id is not None for _, _, api_key_id in waiting)
+        for installation_id, _, _ in waiting:
+            if installation_id is None:
+                continue
+            try:
+                token = await self.app_tokens.token(installation_id, repo)
+            except GitHubError as error:
+                if error.code in _SHARED_FALLBACK:
+                    shared_ok = True
+                else:
+                    last_error = error
+                continue
+            return _Reader(self.github.with_token(token), None, True, consent_error)
+        if shared_ok:
+            installation = any(i is not None for i, _, _ in waiting)
+            return _Reader(self.github, None, installation, consent_error)
+        raise last_error or consent_error or GitHubError("github_error", retryable=False)
 
     # ------------------------------------------------------------- installations
 
@@ -409,31 +659,21 @@ class ReworkRiskService:
         if claimed is None:
             return
         started = time.perf_counter()
+        job = _Job()
         try:
-            model = await asyncio.to_thread(self._model_loader)
-            if model.version != claimed.model_version:
-                # Queued before the served model changed. A new request scores the current one.
-                raise ScoreError("model_version_changed", retryable=True)
-            resolved = await self.github.resolve_pr(claimed.repo, claimed.pr_number)
-            if resolved.head_sha != claimed.head_sha:
-                raise ScoreError("head_moved", retryable=False)
-            evidence = await self.github.capture_evidence(resolved)
-            outcome = await asyncio.wait_for(
-                asyncio.to_thread(
-                    self._scorer,
-                    resolved,
-                    evidence,
-                    as_of=claimed.as_of,
-                    clones=self.clones,
-                ),
-                timeout=JOB_DEADLINE.total_seconds(),
-            )
+            outcome = await self._read_and_score(claimed, job)
         except (GitHubError, ScoreError) as error:
             # head_moved from GitHub means the head changed after this job was queued.
             code, retryable = error.code, error.retryable and error.code != "head_moved"
             await self._db(lambda s: _fail(s, score_id, code, retryable))
         except asyncio.TimeoutError:
             await self._db(lambda s: _fail(s, score_id, "score_timeout", True))
+        except Exception as error:
+            if not job.private:
+                raise
+            # A traceback, or an error tracker's copy of its frames, could hold the PR's text.
+            logger.error("rework risk: a private score crashed: %s", type(error).__name__)
+            await self._db(lambda s: _fail(s, score_id, "score_failed", True))
         else:
             latency = int((time.perf_counter() - started) * 1000)
             await self._db(lambda s: _finish(s, score_id, outcome, latency))
@@ -447,7 +687,47 @@ class ReworkRiskService:
                     **{f"stage_{k}": v for k, v in outcome.timings_ms.items()},
                 },
             )
+        finally:
+            if job.clones is not None:
+                await asyncio.to_thread(job.clones.close)
         await self._settle(score_id)
+
+    async def _read_and_score(self, claimed: ReworkRiskScore, job: _Job) -> Any:  # noqa: ANN401
+        model = await asyncio.to_thread(self._model_loader)
+        if model.version != claimed.model_version:
+            # Queued before the served model changed. A new request scores the current one.
+            raise ScoreError("model_version_changed", retryable=True)
+        chosen = await self._worker_reader(claimed.id, claimed.repo)
+        reader, clone_token = chosen.client, chosen.clone_token
+        try:
+            resolved = await reader.resolve_pr(claimed.repo, claimed.pr_number)
+        except GitHubError as error:
+            if error.code == "private_repository" and chosen.private_error is not None:
+                # A consent holds, but its token could not be had (say, the App is not set up).
+                raise chosen.private_error from None
+            if error.code == "private_repository" and chosen.for_installation:
+                # The consent was withdrawn, or went out of date, after the request.
+                raise GitHubError("consent_required", retryable=False) from None
+            raise
+        job.private = resolved.is_private
+        if resolved.head_sha != claimed.head_sha:
+            raise ScoreError("head_moved", retryable=False)
+        clones = self.clones
+        if job.private:
+            if clone_token is None:
+                raise GitHubError("consent_required", retryable=False)
+            job.clones = clones = self._private_clones(clone_token)
+        evidence = await reader.capture_evidence(resolved)
+        return await asyncio.wait_for(
+            asyncio.to_thread(
+                self._scorer,
+                resolved,
+                evidence,
+                as_of=claimed.as_of,
+                clones=clones,
+            ),
+            timeout=JOB_DEADLINE.total_seconds(),
+        )
 
     # ------------------------------------------------------------------ billing
 
@@ -545,6 +825,7 @@ def _add_request(
     score_id: UUID,
     caller: Caller,
     charge: dict[str, Any],
+    consent_id: UUID | None = None,
 ) -> str:
     owner = charge.get("status") == "reserved" and not charge.get("deduplicated")
     session.add(
@@ -556,6 +837,7 @@ def _add_request(
             user_id=caller.user_id,
             charge_id=str(charge["id"]) if owner else None,
             charge_status="reserved" if owner else "not_owner",
+            consent_id=consent_id,
         )
     )
     # A retryable failure runs again for a new request.
@@ -663,6 +945,73 @@ def _mark_settled(session: Session, request_id: UUID, outcome: str) -> None:
         .values(charge_status=outcome, settled_at=_now())
     )
     session.commit()
+
+
+def _verify_consent(
+    session: Session,
+    consent_id: UUID,
+    installation_id: int,
+    repo: str,
+    claimed_version: str | None,
+) -> None:
+    """Raise ``ConsentError`` unless the stored record allows this read.
+
+    ``claimed_version`` None means the record's own version: the worker checks
+    that it is still current, the website's claim having been checked already.
+    """
+    row = session.get(ReworkRiskConsent, consent_id)
+    # Another installation's record is reported as unknown, like one that does not exist.
+    if row is None or row.github_installation_id != installation_id:
+        raise ConsentError("unknown")
+    if row.withdrawn_at is not None:
+        raise ConsentError("withdrawn")
+    when = row.consented_at
+    if when.tzinfo is None:  # SQLite drops the zone; the column is UTC
+        when = when.replace(tzinfo=timezone.utc)
+    check_consent_record(
+        {
+            "who": row.consented_by,
+            "repo": row.repo,
+            "when": when.isoformat(),
+            "disclosure_version": row.disclosure_version,
+        },
+        repo,
+        claimed_version=row.disclosure_version if claimed_version is None else claimed_version,
+    )
+
+
+def _consent_body(row: ReworkRiskConsent) -> dict[str, Any]:
+    def stamp(value: datetime | None) -> str | None:
+        if value is None:
+            return None
+        return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
+
+    return {
+        "consent_id": str(row.id),
+        "installation_id": row.github_installation_id,
+        "repo": row.repo,
+        "disclosure_version": row.disclosure_version,
+        "consented_at": stamp(row.consented_at),
+        "withdrawn_at": stamp(row.withdrawn_at),
+    }
+
+
+def _waiting_callers(session: Session, score_id: UUID) -> list[tuple[int | None, Any, Any]]:
+    """Return (installation, consent, API key) for each unsettled request, oldest first."""
+    rows = (
+        session.query(
+            ReworkRiskScoreRequest.github_installation_id,
+            ReworkRiskScoreRequest.consent_id,
+            ReworkRiskScoreRequest.api_key_id,
+        )
+        .filter(
+            ReworkRiskScoreRequest.score_id == score_id,
+            ReworkRiskScoreRequest.settled_at.is_(None),
+        )
+        .order_by(ReworkRiskScoreRequest.created_at)
+        .all()
+    )
+    return [tuple(row) for row in rows]
 
 
 _service: ReworkRiskService | None = None
