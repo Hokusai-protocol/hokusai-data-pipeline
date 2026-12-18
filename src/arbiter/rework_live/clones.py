@@ -14,10 +14,12 @@ whole history.
 
 from __future__ import annotations
 
+import base64
 import fcntl
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 from collections import OrderedDict
 from collections.abc import Iterable, Iterator
@@ -43,8 +45,18 @@ class CloneError(RuntimeError):
         self.retryable = retryable
 
 
-def _run(args: list[str], timeout: float, cwd: Path | None = None) -> bytes:
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "/bin/false"}
+def _run(
+    args: list[str],
+    timeout: float,
+    cwd: Path | None = None,
+    extra_env: dict[str, str] | None = None,
+) -> bytes:
+    env = {
+        **os.environ,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_ASKPASS": "/bin/false",
+        **(extra_env or {}),
+    }
     try:
         done = subprocess.run(  # noqa: S603 - fixed git argv, no shell
             ["git", *args],  # noqa: S607 - git from the image's PATH
@@ -86,6 +98,13 @@ class CloneCache:
             fcntl.flock(handle, fcntl.LOCK_EX)
             yield git_dir
 
+    def _auth_env(self) -> dict[str, str] | None:
+        """Git config for the first clone only. Public clones need none."""
+        return None
+
+    def _after_clone(self, git_dir: Path) -> None:
+        """Run once a new clone exists, before the first fetch. Later fetches read its config."""
+
     def refresh(self, repo: str, git_dir: Path, branches: Iterable[str], pr_number: int) -> None:
         """Clone if needed, then fetch the named branches and the PR's head."""
         owner, name = parse_repo(repo)
@@ -95,7 +114,9 @@ class CloneCache:
             _run(
                 ["clone", "--bare", "--filter=blob:none", "--no-tags", url, str(git_dir)],
                 CLONE_TIMEOUT_SECONDS,
+                extra_env=self._auth_env(),
             )
+            self._after_clone(git_dir)
         _run(
             [
                 "-C",
@@ -167,3 +188,39 @@ class CloneCache:
             while len(self._indexes) > INDEXES_KEPT:
                 self._indexes.popitem(last=False)
         return built
+
+
+class PrivateCloneCache(CloneCache):
+    """A clone of one private repository, for one score job only (HOK-3734).
+
+    It lives in its own new directory and ``close`` deletes it, so no private
+    code outlives the job, and no other job or repo can reach it. Git reads with
+    the installation's short-lived, single-repo token: the first clone gets it
+    through the environment, never the command line, and the clone's own config
+    then keeps it so that fetches, and git fetching file contents on demand, work
+    while the job runs.
+    """
+
+    def __init__(self, token: str) -> None:
+        super().__init__(Path(tempfile.mkdtemp(prefix="rework-risk-private-")))
+        basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+        self._header = f"Authorization: Basic {basic}"
+
+    def _auth_env(self) -> dict[str, str]:
+        return {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+            "GIT_CONFIG_VALUE_0": self._header,
+        }
+
+    def _after_clone(self, git_dir: Path) -> None:
+        config = git_dir / "config"
+        with open(config, "a") as handle:
+            handle.write(f'[http "https://github.com/"]\n\textraheader = {self._header}\n')
+        config.chmod(0o600)
+
+    def close(self) -> None:
+        """Delete the clone and everything built from it."""
+        shutil.rmtree(self.root, ignore_errors=True)
+        with self._index_guard:
+            self._indexes.clear()
