@@ -136,6 +136,8 @@ def _require_arbiter_service_token(request: Request) -> JSONResponse | None:
 
 _REWORK_RISK_INSTALLATIONS_PATH = f"{REWORK_RISK_PATH}/installations"
 _INSTALLATION_ROUTE_TEMPLATES = (
+    (r"/[^/]+/consents/[^/]+", "/{installation_id}/consents/{consent_id}"),
+    (r"/[^/]+/consents", "/{installation_id}/consents"),
     (r"/[^/]+/scores/[^/]+", "/{installation_id}/scores/{inference_log_id}"),
     (r"/[^/]+/scores", "/{installation_id}/scores"),
     (r"/[^/]+", "/{installation_id}"),

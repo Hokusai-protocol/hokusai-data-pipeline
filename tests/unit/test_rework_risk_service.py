@@ -19,7 +19,11 @@ from sqlalchemy.pool import StaticPool
 
 from src.api.endpoints import rework_risk as route
 from src.api.middleware.validation_logging import validation_422_exception_handler
-from src.api.models.rework_risk_score import ReworkRiskScore, ReworkRiskScoreRequest
+from src.api.models.rework_risk_score import (
+    ReworkRiskConsent,
+    ReworkRiskScore,
+    ReworkRiskScoreRequest,
+)
 from src.api.services import rework_risk as service_module
 from src.api.services.rework_risk import Caller, ReworkRiskError, ReworkRiskService
 from src.api.services.usage_charges import UsageChargeClient, UsageChargeError
@@ -55,6 +59,11 @@ class FakeGitHub:
         self.resolved = RESOLVED
         self.error: GitHubError | None = None
         self.captures = 0
+        self.tokens: list[tuple[str, bool]] = []
+
+    def with_token(self, token: str, *, allow_private: bool = False) -> FakeGitHub:
+        self.tokens.append((token, allow_private))
+        return self
 
     async def resolve_pr(self, repo: str, number: int) -> ResolvedPr:
         if self.error:
@@ -64,6 +73,17 @@ class FakeGitHub:
     async def capture_evidence(self, resolved: ResolvedPr) -> object:
         self.captures += 1
         return object()
+
+
+class FakeAppTokens:
+    """Installation tokens: one per installation and repo."""
+
+    def __init__(self) -> None:
+        self.minted: list[tuple[int, str, bool]] = []
+
+    async def token(self, installation_id: int, repo: str, *, contents: bool = False) -> str:
+        self.minted.append((installation_id, repo, contents))
+        return f"ghs_{installation_id}"
 
 
 class FakeBilling:
@@ -158,6 +178,8 @@ def env():
         )
     ReworkRiskScoreRequest.__table__.drop(engine, checkfirst=True)
     ReworkRiskScore.__table__.drop(engine, checkfirst=True)
+    ReworkRiskConsent.__table__.drop(engine, checkfirst=True)
+    ReworkRiskConsent.__table__.create(engine)
     ReworkRiskScore.__table__.create(engine)
     ReworkRiskScoreRequest.__table__.create(engine)
     factory = sessionmaker(bind=engine)
@@ -170,6 +192,7 @@ def env():
         scorer=scorer,
         model_loader=lambda: FakeModel(),
         contributor_logger=logger,
+        app_tokens=FakeAppTokens(),
     )
     service.enqueue = lambda score_id: None  # tests run jobs explicitly
     return service, github, billing, scorer, logger, factory
