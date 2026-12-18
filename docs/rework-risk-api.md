@@ -170,6 +170,12 @@ An installation's request reads GitHub with a short-lived token for that install
 the one repo. GitHub refuses the token when the repo is not in the installation, so one installation
 never reads another's repo. API keys read public repos with the shared token, as before.
 
+If the token can't be had for a reason that says nothing about the repo (the App's id or key is
+not set, GitHub refused the key, or GitHub is down), a request without consent falls back to the
+shared token, which reads public repos only. So public scoring keeps working before the App is set
+up. A request with consent never falls back: it gets the error (`503 github_app_unconfigured`, ...).
+`repository_not_accessible` never falls back: the installation does not have the repo.
+
 ### Private repos (HOK-3734)
 
 A private repo is scored only for an installation, and only with a consent record kept here.
@@ -247,7 +253,8 @@ pays. Besides the errors above, expect:
 - **Configuration.**
   - `REWORK_RISK_GITHUB_TOKEN`: a read-only token for public data, used for API keys.
   - `REWORK_RISK_GITHUB_APP_ID`, `REWORK_RISK_GITHUB_APP_PRIVATE_KEY`: the GitHub App, for
-    installation requests. Unset (or `unset`), installation scoring answers `github_app_unconfigured`.
+    installation requests. Unset (or `unset`), installations score public repos with the shared
+    token, and private repos answer `github_app_unconfigured`.
     Private repos need the App's **Repository contents: read** permission, to clone them.
   - `TINKER_API_KEY`: the fine-tuned model.
   - `ANTHROPIC_API_KEY`: only for a rollback to 0.2.0.

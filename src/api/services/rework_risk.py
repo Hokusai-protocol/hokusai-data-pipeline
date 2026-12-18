@@ -105,6 +105,22 @@ _GITHUB_ERRORS: dict[str, tuple[int, str]] = {
 }
 
 
+# Minting an installation token failed in a way that says nothing about the repo: the App
+# is not set up, GitHub refused its key, or GitHub is down. A public repo is then read with
+# the shared token, as before HOK-3734; a private one is refused with the error.
+# ``repository_not_accessible`` is not here: the installation does not have the repo.
+_SHARED_FALLBACK = frozenset(
+    {
+        "github_app_unconfigured",
+        "github_app_rejected",
+        "github_timeout",
+        "github_unavailable",
+        "github_rate_limited",
+        "github_error",
+    }
+)
+
+
 def consent_required(reason: str) -> ReworkRiskError:
     """Refuse a private repo without a consent that holds. ``reason`` says what to fix."""
     return ReworkRiskError(
@@ -145,6 +161,17 @@ class _Job:
 
     private: bool = False
     clones: PrivateCloneCache | None = None
+
+
+@dataclass(frozen=True)
+class _Reader:
+    """How a worker reads: the client, a token for a private clone, and for whom."""
+
+    client: GitHubClient
+    clone_token: str | None
+    for_installation: bool
+    # Why a consented installation could not read; reported if the repo is private.
+    private_error: GitHubError | None = None
 
 
 @dataclass(frozen=True)
@@ -332,19 +359,32 @@ class ReworkRiskService:
                 consent.consent_id, installation_id, wanted.repo, consent.disclosure_version
             )
         try:
-            if installation_id is None:
-                reader = self.github
-            else:
-                token = await self.app_tokens.token(
-                    installation_id, wanted.repo, contents=consent is not None
-                )
-                reader = self.github.with_token(token, allow_private=consent is not None)
+            reader = await self._request_reader(wanted.repo, installation_id, consent is not None)
             return await reader.resolve_pr(wanted.repo, wanted.pr_number)
         except GitHubError as error:
             if error.code == "private_repository" and installation_id is not None:
                 raise consent_required("missing") from None
             status, message = _GITHUB_ERRORS.get(error.code, (502, "GitHub read failed"))
             raise ReworkRiskError(status, error.code, message) from None
+
+    async def _request_reader(
+        self, repo: str, installation_id: int | None, private_ok: bool
+    ) -> GitHubClient:
+        """Return the client a request reads with: the installation's own token if it can.
+
+        Without consent, a failed mint that says nothing about the repo falls back to the
+        shared token, which reads public repos only. With consent there is no fallback.
+        """
+        if installation_id is None:
+            return self.github
+        try:
+            token = await self.app_tokens.token(installation_id, repo, contents=private_ok)
+        except GitHubError as error:
+            if private_ok or error.code not in _SHARED_FALLBACK:
+                raise
+            logger.warning("rework risk: reading with the shared token: %s", error.code)
+            return self.github
+        return self.github.with_token(token, allow_private=private_ok)
 
     async def _authorize(
         self, request_id: UUID, caller: Caller, resolved: Any, model_version: str
@@ -489,16 +529,16 @@ class ReworkRiskService:
             raise ReworkRiskError(404, "consent_not_found", "No such consent for this installation")
         return _consent_body(row)
 
-    async def _worker_reader(
-        self, score_id: UUID, repo: str
-    ) -> tuple[GitHubClient, str | None, bool]:
-        """Choose how the worker reads: (client, token for a private clone, for an installation).
+    async def _worker_reader(self, score_id: UUID, repo: str) -> _Reader:
+        """Choose how the worker reads.
 
-        An installation whose consent still holds reads, private or public; else any
-        waiting installation reads public only; else the shared token, for API keys.
+        An installation whose consent still holds reads, private or public. Else a waiting
+        installation reads public only, with its own token, or the shared token when its
+        token cannot be had for a reason that says nothing about the repo (as requests do).
+        Else the shared token, for API keys.
         """
         waiting = await self._db(lambda s: _waiting_callers(s, score_id))
-        last_error: GitHubError | None = None
+        consent_error: GitHubError | None = None
         for installation_id, consent_id, _ in waiting:
             if installation_id is None or consent_id is None:
                 continue
@@ -508,21 +548,27 @@ class ReworkRiskService:
             except ReworkRiskError:
                 continue
             except GitHubError as error:
-                last_error = error
+                consent_error = error
                 continue
-            return self.github.with_token(token, allow_private=True), token, True
+            return _Reader(self.github.with_token(token, allow_private=True), token, True)
+        last_error: GitHubError | None = None
+        shared_ok = not waiting or any(api_key_id is not None for _, _, api_key_id in waiting)
         for installation_id, _, _ in waiting:
             if installation_id is None:
                 continue
             try:
                 token = await self.app_tokens.token(installation_id, repo)
             except GitHubError as error:
-                last_error = error
+                if error.code in _SHARED_FALLBACK:
+                    shared_ok = True
+                else:
+                    last_error = error
                 continue
-            return self.github.with_token(token), None, True
-        if any(api_key_id is not None for _, _, api_key_id in waiting) or not waiting:
-            return self.github, None, False
-        raise last_error or GitHubError("github_error", retryable=False)
+            return _Reader(self.github.with_token(token), None, True, consent_error)
+        if shared_ok:
+            installation = any(i is not None for i, _, _ in waiting)
+            return _Reader(self.github, None, installation, consent_error)
+        raise last_error or consent_error or GitHubError("github_error", retryable=False)
 
     # ------------------------------------------------------------- installations
 
@@ -651,11 +697,15 @@ class ReworkRiskService:
         if model.version != claimed.model_version:
             # Queued before the served model changed. A new request scores the current one.
             raise ScoreError("model_version_changed", retryable=True)
-        reader, clone_token, for_installation = await self._worker_reader(claimed.id, claimed.repo)
+        chosen = await self._worker_reader(claimed.id, claimed.repo)
+        reader, clone_token = chosen.client, chosen.clone_token
         try:
             resolved = await reader.resolve_pr(claimed.repo, claimed.pr_number)
         except GitHubError as error:
-            if error.code == "private_repository" and for_installation:
+            if error.code == "private_repository" and chosen.private_error is not None:
+                # A consent holds, but its token could not be had (say, the App is not set up).
+                raise chosen.private_error from None
+            if error.code == "private_repository" and chosen.for_installation:
                 # The consent was withdrawn, or went out of date, after the request.
                 raise GitHubError("consent_required", retryable=False) from None
             raise

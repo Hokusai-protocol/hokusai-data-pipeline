@@ -77,6 +77,8 @@ class FakeGitHubServer:
         self.requests: list[tuple[str, str]] = []
         self.tokens: dict[str, str] = {SHARED_TOKEN: "*"}  # token -> the one repo it reads
         self.minted: list[tuple[int, list[str], dict]] = []
+        self.graphql_tokens: list[str] = []  # the token each GraphQL read used
+        self.mint_status: int | None = None  # set to make every mint fail
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
@@ -101,6 +103,8 @@ class FakeGitHubServer:
         )
         assert json.loads(pad(claims))["iss"] == "123"
         installation = int(request.url.path.split("/")[3])
+        if self.mint_status is not None:
+            return httpx.Response(self.mint_status, json={"message": "failed"})
         self.minted.append((installation, body["repositories"], body["permissions"]))
         owned = [
             r
@@ -129,6 +133,7 @@ class FakeGitHubServer:
     def _graphql(self, token: str, body: dict) -> httpx.Response:
         variables = body["variables"]
         repo = f"{variables['owner']}/{variables['name']}"
+        self.graphql_tokens.append(token)
         allowed = self.tokens.get(token)
         # A token reads its one repo. The shared token reads everything, as a PAT with access would.
         if allowed is None or (allowed != "*" and allowed != repo):
@@ -438,18 +443,97 @@ def test_a_token_that_covers_other_repos_is_refused():
     assert error.value.code == "repository_not_accessible"
 
 
-@pytest.mark.parametrize("app_id,key", [("unset", "unset"), ("", PEM), ("123", "not a key")])
-def test_an_unset_app_refuses_installation_scoring(world, app_id, key):
-    service, github, *_ = world
+UNSET_APPS = [("unset", "unset"), ("", PEM), ("123", "not a key")]
+
+
+def unset_app(service, github, app_id="unset", key="unset"):
     service.app_tokens = GitHubAppTokens(app_id, key, transport=github.transport())
-    with pytest.raises(ReworkRiskError) as error:
-        run(
-            service.request_score(
-                {"repo": "acme/open", "pr_number": 5}, caller=Caller(github_installation_id=1)
-            )
+
+
+@pytest.mark.parametrize("app_id,key", UNSET_APPS, ids=["placeholder", "no_id", "bad_key"])
+def test_an_unset_app_keeps_public_installation_scoring_on_the_shared_token(world, app_id, key):
+    """Deploying before the App's secrets are set must not break what works today."""
+    service, github, scorer, _, factory = world
+    unset_app(service, github, app_id, key)
+    status, _ = run(
+        service.request_score(
+            {"repo": "acme/open", "pr_number": 5}, caller=Caller(github_installation_id=1)
         )
+    )
+    assert status == 202
+    run(service.run_score(score_ids(factory)[0]))
+    with factory() as session:
+        assert session.query(ReworkRiskScore).one().status == "scored"
+    assert github.minted == [] and set(github.graphql_tokens) == {SHARED_TOKEN}
+    assert len(scorer.seen) == 1 and PrivateClones.made == []
+
+
+@pytest.mark.parametrize("app_id,key", UNSET_APPS, ids=["placeholder", "no_id", "bad_key"])
+def test_an_unset_app_refuses_private_repos(world, app_id, key):
+    service, github, scorer, _, factory = world
+    consent = consent_for(service)
+    unset_app(service, github, app_id, key)
+    with pytest.raises(ReworkRiskError) as error:
+        private_score(service, consent=consent)
     assert (error.value.status, error.value.error) == (503, "github_app_unconfigured")
-    assert github.requests == []
+    assert github.requests == []  # the shared token never reads a consented private repo
+    # Without consent, the shared token reads visibility only, and the answer is unchanged.
+    with pytest.raises(ReworkRiskError) as error:
+        private_score(service)
+    assert error.value.error == "consent_required"
+    assert all("title" not in q for q in github.graphql_requests())
+    assert score_ids(factory) == [] and scorer.seen == []
+
+
+@pytest.mark.parametrize("status", [500, 401, 403])
+def test_a_failed_mint_reads_a_public_repo_with_the_shared_token(world, status):
+    service, github, scorer, _, factory = world
+    github.mint_status = status
+    status_code, _ = run(
+        service.request_score(
+            {"repo": "acme/open", "pr_number": 5}, caller=Caller(github_installation_id=1)
+        )
+    )
+    assert status_code == 202
+    run(service.run_score(score_ids(factory)[0]))
+    with factory() as session:
+        assert session.query(ReworkRiskScore).one().status == "scored"
+    assert set(github.graphql_tokens) == {SHARED_TOKEN}
+
+
+def test_a_failed_mint_never_falls_back_for_a_consented_private_repo(world):
+    service, github, scorer, _, factory = world
+    consent = consent_for(service)
+    github.mint_status = 500
+    with pytest.raises(ReworkRiskError) as error:
+        private_score(service, consent=consent)
+    assert (error.value.status, error.value.error) == (503, "github_unavailable")
+    assert github.graphql_requests() == []
+
+
+def test_the_worker_falls_back_too_but_not_for_a_private_repo(world):
+    """The App's secrets were cleared between the request and the job."""
+    service, github, scorer, _, factory = world
+    run(
+        service.request_score(
+            {"repo": "acme/open", "pr_number": 5}, caller=Caller(github_installation_id=1)
+        )
+    )
+    consent = consent_for(service)
+    private_score(service, consent=consent)
+    unset_app(service, github)
+    before = len(github.graphql_requests())
+    for score_id in score_ids(factory):
+        run(service.run_score(score_id))
+    with factory() as session:
+        rows = {r.repo: (r.status, r.error_code) for r in session.query(ReworkRiskScore)}
+    assert rows == {
+        "acme/open": ("scored", None),
+        "acme/secret": ("failed", "github_app_unconfigured"),
+    }
+    assert all("title" not in q for q in github.graphql_requests()[before:] if "secret" in q)
+    assert [title for title, _ in scorer.seen] == [SECRETS[0]]  # the public PR's fake text
+    assert PrivateClones.made == []
 
 
 def test_a_key_with_escaped_newlines_is_read():
