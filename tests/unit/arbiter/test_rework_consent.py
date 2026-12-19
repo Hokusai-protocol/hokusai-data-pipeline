@@ -31,6 +31,7 @@ def test_private_requires_matching_complete_consent(tmp_path):
 
 @pytest.mark.parametrize("invalid", [False, True])
 def test_scoring_refuses_before_loading_inputs_or_requesting(tmp_path, monkeypatch, invalid):
+    """0.2.0 refuses every private repo now (HOK-3722), with consent or without."""
     from src.arbiter import rework_scoring
 
     def unexpected(*args, **kwargs):
@@ -41,7 +42,7 @@ def test_scoring_refuses_before_loading_inputs_or_requesting(tmp_path, monkeypat
     consent = tmp_path / "consent.json" if invalid else None
     if consent:
         consent.write_text('{"repo":"another/repo"}')
-    with pytest.raises(ValueError, match="consent"):
+    with pytest.raises(ValueError, match="fine-tuned"):
         rework_scoring.score_repository(
             repo="org/repo",
             visibility="private",

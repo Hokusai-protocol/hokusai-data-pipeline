@@ -316,6 +316,27 @@ class Reading:
     cost_usd: float
 
 
+def cost_usd(prompt: Prompt) -> float:
+    """Return what scoring one prompt with every seed costs at list price."""
+    return len(prompt.tokens) * len(SEEDS) * USD_PER_MTOK / 1e6
+
+
+def reading(prompt: Prompt, log_odds: Sequence[float]) -> Reading:
+    """Turn every seed's log-odds for one prompt into the served score.
+
+    The live Check and the repo reports (HOK-3722) both score through here, so a report row
+    and a live score for the same prompt are the same number.
+    """
+    values = [float(x) for x in log_odds]
+    return Reading(
+        probability=float(probability(np.array([values]))[0]),
+        log_odds=tuple(values),
+        prompt_sha256=prompt_sha256(prompt),
+        prompt_tokens=len(prompt.tokens),
+        cost_usd=cost_usd(prompt),
+    )
+
+
 @dataclass
 class FineTunedModel:
     """The manifest, its prompt builder and its seeds."""
@@ -326,18 +347,11 @@ class FineTunedModel:
     file_sha256: str
     prompts: PromptBuilder
     seeds: TinkerSeeds = field(repr=False)
+    base_model: str = ""
 
     def read(self, prompt: Prompt) -> Reading:
         """Score one prompt with every seed."""
-        log_odds = self.seeds.log_odds(prompt)
-        tokens = len(prompt.tokens)
-        return Reading(
-            probability=float(probability(np.array([log_odds]))[0]),
-            log_odds=tuple(log_odds),
-            prompt_sha256=prompt_sha256(prompt),
-            prompt_tokens=tokens,
-            cost_usd=tokens * len(log_odds) * USD_PER_MTOK / 1e6,
-        )
+        return reading(prompt, self.seeds.log_odds(prompt))
 
 
 def load_manifest(path: Path, file_sha256: str) -> FineTunedModel:
@@ -358,4 +372,5 @@ def load_manifest(path: Path, file_sha256: str) -> FineTunedModel:
         file_sha256=file_sha256,
         prompts=PromptBuilder.load(),
         seeds=TinkerSeeds(value["base_model"], [samplers[str(s)] for s in SEEDS]),
+        base_model=value["base_model"],
     )

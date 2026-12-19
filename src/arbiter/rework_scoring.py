@@ -149,6 +149,11 @@ def score_repository(
     """Write scores and spend, returning whether every available reading was settled."""
     if not REPO_PATTERN.fullmatch(repo) or "__" in repo.split("/")[0]:
         raise ValueError("Expected a GitHub owner/repository")
+    if visibility == "private":
+        # 0.2.0 sends PR text to a provider the private-repo disclosure does not name (HOK-3722).
+        raise ValueError(
+            "Private repositories are scored only with the fine-tuned model (a .json manifest)"
+        )
     require_consent(repo, visibility, consent)
     if not math.isfinite(cap_usd) or cap_usd < 0:
         raise ValueError("Cap must be finite and non-negative")
