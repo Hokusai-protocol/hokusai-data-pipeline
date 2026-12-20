@@ -2,7 +2,9 @@
 
 Tinker gives the same log-odds each time for the same prompt, so any change means that the
 service behind the model changed. That happened once, between 13 and 15 December 2026, for
-prompts over about 8,200 tokens. The threshold was set on the later scores.
+prompts over about 8,200 tokens. The threshold was set on the later scores. It happened again
+between 18 and 19 December 2026 (HOK-3755): each seed moved by up to 0.33 for every prompt, but
+the three-seed mean moved by 0.004 on average and no flag changed, so only the set was updated.
 
 ``watch_set.json`` names merged PRs at fixed commits, with the prompt hash and the log-odds
 each seed gave when the set was made. It holds no PR text: the text is read from GitHub each
