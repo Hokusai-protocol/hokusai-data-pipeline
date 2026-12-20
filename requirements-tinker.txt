@@ -8,7 +8,7 @@
 # upgrade huggingface_hub, tokenizers and regex under the rest of the API. The list below was
 # checked by scoring through this environment, so repeat that after any version change:
 # `python scripts/arbiter/rework_manifest.py parity`.
-tinker==0.41.0
+tinker==0.43.0
 pyqwest==0.15.0
 zstandard==0.26.0
 h2==4.4.1
