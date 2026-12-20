@@ -1,4 +1,53 @@
-# Fit and score Rework Risk 0.2.0
+# Score repo reports with Rework Risk
+
+## The fine-tuned model (HOK-3722)
+
+Reports score with the model the live Check serves, `rework-risk/0.3.0`: the same manifest,
+prompt, three Tinker seeds and averaged log-odds (`src/arbiter/rework_live/fine_tuned.py`).
+Pass the manifest as `--model`; a `.json` model chooses this path.
+
+```sh
+python scripts/arbiter/rework_risk.py score \
+  --repo OWNER/REPO --visibility public \
+  --corpus /path/to/corpus --model ~/.hokusai-private/hok-3719/rework-risk-0.3.0.json \
+  --from 2026-05-01 --until 2026-05-09 \
+  --cache-dir /path/to/local/scoring-cache --cap-usd 6 \
+  --out /path/to/local/scores.json
+```
+
+It needs `tinker`, `tml_renderers` and `TINKER_API_KEY` (the `~/.venvs/hok-3555` virtualenv).
+
+- **What is read.** Each merged PR as it was at its merge, from the corpus clone and the
+  evidence capture (`jev_state.state_for_row`), as in training and in HOK-3659's threshold
+  rows. A report row and a live score for the same prompt are the same number: both go
+  through `fine_tuned.reading`.
+- **Threshold.** The manifest's, 0.0416 (HOK-3659). 0.2.0's 0.0508 is never applied.
+- **Training overlap.** A repo in the manifest's training list is refused (exit 5). The list
+  holds hashes only. To check repos before collecting anything:
+
+  ```sh
+  python scripts/arbiter/rework_risk.py overlap --model <manifest> --repo OWNER/REPO
+  ```
+
+  It prints how many of the repos were trained on and names only the others. It knows
+  nothing of held-out repos: the report command refuses those from its corpus manifests,
+  with the same reason as training repos.
+- **Private repos.** Allowed only with a consent record for the repo under the current
+  disclosure (`CURRENT_DISCLOSURE_VERSION`, which names Tinker). The scores file records the
+  disclosure version, not who consented. 0.2.0 refuses every private repo.
+- **Spend.** A reading costs its prompt tokens times three seeds at $0.15 per million, about
+  $0.0026 a PR. Its price is known before it is asked for, so a pass never goes past
+  `--cap-usd`. Readings are cached by prompt hash; a re-run pays only for what is missing.
+  The header records `window_usd`, `rows_scored` and `usd_per_pr` (HOK-3743).
+- **Provenance.** `rework_risk_scores/1.2.0` names the model version, base model, seeds,
+  threshold and training cutoffs, and `reader: null`. The cutoffs are kept in
+  `rework_report_scoring.PROVENANCE`, per version: a retrained model needs its own entry.
+- **No text.** PRs with no base commit or no diff are counted under `not_scored`. The cache
+  and the scores file hold numbers and hashes only.
+
+## Rework Risk 0.2.0 (rollback only)
+
+Public repos only.
 
 Fit with the assembled HOK-3028 development dataset, the SDK feature validator,
 and the two development answer caches. The fit only reads cached answers.
@@ -29,11 +78,10 @@ python scripts/arbiter/rework_risk.py score \
   --out /path/to/local/scores.json
 ```
 
-Supply visibility from the repository metadata. Private repositories need
-`--visibility private --consent /path/to/consent.json` with the owner consent
-record from HOK-3550. The required fields are `who`, `repo`, `when`
-(an ISO 8601 timestamp with offset), and `disclosure_version`. Consent is
-validated before preparing any request.
+Supply visibility from the repository metadata. 0.2.0 refuses
+`--visibility private`: it sends PR text to a provider the private-repo
+disclosure does not name (HOK-3722). Score a private repository with the
+fine-tuned model above.
 
 The scorer uses the merge-time features, git clone, and evidence under
 `<corpus>/<owner>__<repo>/`. It scores all collected feature rows in the

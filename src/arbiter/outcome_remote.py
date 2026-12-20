@@ -394,7 +394,8 @@ def count_pauses() -> dict[str, int]:
     """Count the queue states the server reports, such as ``paused_rate_limit``.
 
     The SDK retries throttled requests itself and logs only long pauses, so this listens
-    where the SDK does. That is internal to tinker 0.41.0: if it moves, counts stay empty.
+    where the SDK does. That is internal to tinker (checked on 0.41.0 and 0.43.0): if it
+    moves, counts stay empty.
     """
     counts: dict[str, int] = {}
     try:
