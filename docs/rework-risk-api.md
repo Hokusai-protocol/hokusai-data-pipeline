@@ -262,6 +262,8 @@ pays. Besides the errors above, expect:
   - `REWORK_RISK_CLONE_ROOT` (optional): the clone cache.
 - **Billing profile.** The auth service must have a `rework-risk` pricing row before the route is
   enabled (`POST /api/v1/admin/model-pricing`), with:
+  - `cost_per_request=0.02`: the listed price per scored PR. It must equal the auth service's
+    `INSTALLATION_SCORE_PRICE_USD`, the price users agree to. Leave `reserve_amount` unset.
   - `billing_unit=scored_subject`
   - `charge_mode=reserve_then_commit`
   - `dedup_scope=subject`
