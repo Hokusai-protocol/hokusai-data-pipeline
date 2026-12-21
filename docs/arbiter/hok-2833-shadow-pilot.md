@@ -25,7 +25,7 @@ every 10 minutes. Even so, the `hokusai` arm leans toward longer-lived PRs.
 
 Provider cost is not in the route's response. The budget therefore counts every accepted
 request at USD 0.06, above the measured 0.053. The true cost is joined later from the
-inference log ids. Each scored request also charges USD 0.10 to the pilot key's account.
+inference log ids. Each scored request also charges USD 0.02 to the pilot key's account (HOK-3757; it was USD 0.10 before).
 
 ## Privacy
 
