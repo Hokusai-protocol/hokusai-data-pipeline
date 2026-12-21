@@ -149,7 +149,7 @@ def paid_candidate(bundle: remote.Bundle, seed: dict, snapshot_id: str, out: Pat
     weights = bundle.folder / "results" / "weights" / seed["name"]
     remote.check_weights(weights, seed["files"])
     checkpoint = out / "paid-checkpoint.json"
-    with tinker.ServiceClient(user_metadata={"issue": "HOK-3724"}, max_retries=0) as service:
+    with tinker.ServiceClient(user_metadata={"issue": "HOK-3724"}) as service:
         if not checkpoint.exists():
             rest = service.create_rest_client()
             config = tinker.types.LoraConfig(rank=remote.LORA_RANK)

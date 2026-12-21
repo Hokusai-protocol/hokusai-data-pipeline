@@ -34,7 +34,9 @@ each improving capture over the live model by less than 0.50 percentage points.
 The initial cycle waits for the verified first comparison and uses it to seed
 `/data/rework-training/state.json`. The first comparison publishes only the
 approved holdout evaluation, with its own $100 cap on the scan server. The
-first run's approval does not carry into later runs or forward benchmarks.
+first run reserves one cent of that amount for the synthetic scorer smoke test
+and caps holdout scoring at $99.99. The approval does not carry into later
+runs or forward benchmarks.
 
 The state file records the candidate snapshot before launching and advances after
 reading the completed evaluation. Retries use the same snapshot and run directory
@@ -73,8 +75,9 @@ The receipt reports weighted top-decile capture and precision for repositories
 with at least ten positive examples, the paired 95% capture-gain interval, and
 weighted Brier score. It carries only aggregate metrics and provenance digests.
 The scorer reserves the uncached prefill and one output token before each request
-batch. A durable ledger shares the approved cap across both models and counts
-requests with uncertain outcomes. The scheduler verifies the historical holdout
+batch. The pinned Tinker client submits each paid request once and polls its
+result separately. A durable ledger shares the approved cap across both models
+and counts requests with uncertain outcomes. The scheduler verifies the historical holdout
 receipt against the pending snapshot before applying the two-flat-run rule.
 
 A forward comparison uses `--forward` with a separately verified holdout snapshot.

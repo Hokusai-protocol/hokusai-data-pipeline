@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import json
 import math
@@ -13,7 +14,9 @@ from collections.abc import Callable, Sequence
 from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal
+from importlib.metadata import version
 from pathlib import Path
+from time import time
 
 from scripts.arbiter import rework_retrain as retrain
 from scripts.arbiter import rework_retrain_evaluate as evaluate
@@ -28,7 +31,7 @@ OUTPUT = 500
 NANO_USD = 10**9
 BATCH = 16
 
-Sampler = Callable[[Sequence[remote.Prompt]], list[float]]
+Sampler = Callable[[Sequence[remote.Prompt]], list[float | None]]
 
 
 def prompts_digest(bundle: remote.Bundle, positions: dict[str, int]) -> str:
@@ -43,26 +46,68 @@ def prompts_digest(bundle: remote.Bundle, positions: dict[str, int]) -> str:
     return digest.hexdigest()
 
 
-def paid_samplers(service, paths: Sequence[str]) -> list[Sampler]:  # noqa: ANN001
-    """Connect to the exact paid model and leave retries to the budgeted caller."""
-    from tinker.lib.retry_handler import RetryConfig
+async def submit_once(client, prompt: remote.Prompt) -> float | None:  # noqa: ANN001
+    """Submit once and poll that request; never let the SDK resubmit it."""
+    import tinker
+    from tinker.lib.api_future_impl import _APIFuture
+    from tinker.lib.public_interfaces.sampling_client import _tensor_data_to_model
 
-    clients = [
-        service.create_sampling_client(
-            model_path=path, retry_config=RetryConfig(enable_retry_logic=False)
-        ).result()
-        for path in paths
-    ]
+    args = fine_tuned._request(prompt)
+    request_id = client._request_id_counter
+    client._request_id_counter += 1
+    pending = await client._send_asample_request(
+        request_id=request_id,
+        num_samples=1,
+        prompt=args["prompt"],
+        sampling_params=args["sampling_params"],
+        include_prompt_logprobs=False,
+        topk_prompt_logprobs=0,
+        topk_sample_logprobs=0,
+        target_prompt_logprobs=_tensor_data_to_model(args["target_prompt_logprobs"]),
+        prompt_alt_tokens_k=0,
+        prompt_logprobs_last_n=None,
+    )
+    if pending is None:
+        return None
+    poller = client._get_futures_poller()
+    try:
+        response = await _APIFuture(
+            tinker.types.SampleResponse,
+            client.holder,
+            pending,
+            request_start_time=time(),
+            request_type="Sample",
+            queue_state_observer=client,
+            futures_poller=poller,
+        ).result_async()
+    except asyncio.CancelledError:
+        if poller is not None:
+            poller.drain_after_cancel()
+        raise
+    return fine_tuned._answer(response)
+
+
+def paid_samplers(service, paths: Sequence[str]) -> list[Sampler]:  # noqa: ANN001
+    """Connect to the paid model with one submission per budget reservation."""
+    # Public sample() retries even with the SDK's outer retry handler disabled.
+    if version("tinker") != "0.41.0":
+        raise ValueError("The paid single-submit adapter requires the verified Tinker SDK 0.41.0")
+    clients = [service.create_sampling_client(model_path=path).result() for path in paths]
     if any(client.get_base_model() != PAID_MODEL for client in clients):
         raise ValueError("A comparison sampler is on a different Tinker base model")
 
     def for_client(client) -> Sampler:  # noqa: ANN001
-        def score(prompts: Sequence[remote.Prompt]) -> list[float]:
-            futures = [client.sample(**fine_tuned._request(prompt)) for prompt in prompts]
-            answers = [fine_tuned._answer(future.result(timeout=180)) for future in futures]
-            if any(answer is None for answer in answers):
-                raise ValueError("Tinker returned an incomplete score")
-            return answers
+        async def collect(prompts: Sequence[remote.Prompt]) -> list[float | None]:
+            if client._cloned_sampler_id is None:
+                await client._join_sampling_session()
+            settled = await asyncio.gather(
+                *(asyncio.wait_for(submit_once(client, prompt), timeout=180) for prompt in prompts),
+                return_exceptions=True,
+            )
+            return [None if isinstance(answer, BaseException) else answer for answer in settled]
+
+        def score(prompts: Sequence[remote.Prompt]) -> list[float | None]:
+            return client.holder.run_coroutine_threadsafe(collect(prompts)).result()
 
         return score
 
@@ -126,13 +171,14 @@ def score_batches(
                 prompts = [bundle.prompt(positions[key]) for key in missing]
                 charge(db, role, sum(PREFILL * len(p.tokens) + OUTPUT for p in prompts), cap)
                 answers = score(prompts)
-                records = [
+                settled = [
                     (role, seed, key, value) for key, value in zip(missing, answers, strict=True)
                 ]
-                if any(not math.isfinite(record[-1]) for record in records):
-                    raise ValueError("Tinker returned a non-finite score")
+                records = [r for r in settled if r[-1] is not None and math.isfinite(r[-1])]
                 with db:
                     db.executemany("INSERT INTO scores VALUES (?, ?, ?, ?)", records)
+                if len(records) != len(settled):
+                    raise ValueError("Tinker did not score every row; partial results were saved")
 
 
 def publish_scores(db: sqlite3.Connection, plan: dict, out: Path, rows: int) -> None:
@@ -250,9 +296,7 @@ def main() -> None:
         if remaining:
             import tinker
 
-            with tinker.ServiceClient(
-                max_retries=0, user_metadata={"issue": "HOK-3724"}
-            ) as service:
+            with tinker.ServiceClient(user_metadata={"issue": "HOK-3724"}) as service:
                 clients = {role: paid_samplers(service, paths) for role, paths in roles.items()}
                 score_batches(db, bundle, positions, clients, cap)
         publish_scores(db, plan, args.out, len(positions))
