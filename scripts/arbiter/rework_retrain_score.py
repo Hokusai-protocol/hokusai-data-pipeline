@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: S310 - the only URL request is to the fixed vendor HTTPS catalog
 """Score the pinned comparison with a single durable Tinker spend cap."""
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
 from time import monotonic, time
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from scripts.arbiter import rework_retrain as retrain
 from scripts.arbiter import rework_retrain_evaluate as evaluate
@@ -159,7 +160,14 @@ def check_rates(catalog: list[dict]) -> None:
 
 def verify_rates() -> None:
     """Read the provider's public price catalog without sending credentials or prompts."""
-    with urlopen(PRICE_LIST, timeout=20) as response:  # noqa: S310 - fixed vendor HTTPS URL
+    request = Request(
+        PRICE_LIST,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "Hokusai-ReworkRisk/1.0 (+https://hokus.ai)",
+        },
+    )
+    with urlopen(request, timeout=20) as response:
         check_rates(json.load(response))
 
 
