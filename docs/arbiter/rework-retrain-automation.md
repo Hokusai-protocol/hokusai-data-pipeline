@@ -77,7 +77,9 @@ weighted Brier score. It carries only aggregate metrics and provenance digests.
 The scorer reserves the uncached prefill and one output token before each request
 batch. The pinned Tinker client submits each paid request once and polls its
 result separately. A durable ledger shares the approved cap across both models
-and counts requests with uncertain outcomes. The scheduler verifies the historical holdout
+and counts requests with uncertain outcomes. The scorer checks Tinker's published
+rates before scoring and periodically during the run, and pauses if either rate
+exceeds the ledger rates. The scheduler verifies the historical holdout
 receipt against the pending snapshot before applying the two-flat-run rule.
 
 A forward comparison uses `--forward` with a separately verified holdout snapshot.

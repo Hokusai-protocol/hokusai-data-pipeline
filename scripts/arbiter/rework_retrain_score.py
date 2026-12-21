@@ -16,7 +16,8 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
-from time import time
+from time import monotonic, time
+from urllib.request import urlopen
 
 from scripts.arbiter import rework_retrain as retrain
 from scripts.arbiter import rework_retrain_evaluate as evaluate
@@ -25,6 +26,7 @@ from src.arbiter.rework_live import fine_tuned
 
 PAID_MODEL = "thinkingmachines/Inkling-2-Mini"
 PAID_TIER = "tinker-inkling-2-mini-paid"
+PRICE_LIST = "https://tinker-docs.thinkingmachines.ai/tinker/models.json"
 # Uncached prefill and one output token, in billionths of one USD.
 PREFILL = 150
 OUTPUT = 500
@@ -141,6 +143,26 @@ def charge(db: sqlite3.Connection, role: str, cost: int, cap: int) -> None:
         db.execute("INSERT INTO reservations VALUES (?, ?)", (role, cost))
 
 
+def check_rates(catalog: list[dict]) -> None:
+    """Refuse paid work if the provider's uncached published rates exceed the ledger rates."""
+    models = [model for model in catalog if model["tinker_id"] == PAID_MODEL]
+    if len(models) != 1:
+        raise ValueError("Cannot verify a unique published rate for the paid comparison model")
+    for name, maximum in (("prefill", PREFILL), ("sample", OUTPUT)):
+        raw = models[0][name]
+        if not isinstance(raw, str) or not raw.startswith("$"):
+            raise ValueError("Published Tinker price format changed")
+        price = Decimal(raw[1:])
+        if not price.is_finite() or not 0 <= price * 1000 <= maximum:
+            raise remote.SpendCapError("Published Tinker rates exceed the comparison ledger rates")
+
+
+def verify_rates() -> None:
+    """Read the provider's public price catalog without sending credentials or prompts."""
+    with urlopen(PRICE_LIST, timeout=20) as response:  # noqa: S310 - fixed vendor HTTPS URL
+        check_rates(json.load(response))
+
+
 def pending_cost(db: sqlite3.Connection, roles: dict, unit_costs: dict[str, int]) -> int:
     """Return the uncached minimum additional spend at uncached list prices."""
     total = 0
@@ -157,10 +179,12 @@ def score_batches(
     positions: dict[str, int],
     samplers: dict[str, list[Sampler]],
     cap: int,
+    verify_prices: Callable[[], None] | None = None,
 ) -> None:
     """Interleave both models on identical rows and resume each persisted seed result."""
     found = set(db.execute("SELECT role, seed, id FROM scores"))
     keys = sorted(positions)
+    verified_at = -math.inf
     for start in range(0, len(keys), BATCH):
         batch = keys[start : start + BATCH]
         for role, clients in samplers.items():
@@ -168,6 +192,9 @@ def score_batches(
                 missing = [key for key in batch if (role, seed, key) not in found]
                 if not missing:
                     continue
+                if verify_prices is not None and monotonic() - verified_at >= 1800:
+                    verify_prices()
+                    verified_at = monotonic()
                 prompts = [bundle.prompt(positions[key]) for key in missing]
                 charge(db, role, sum(PREFILL * len(p.tokens) + OUTPUT for p in prompts), cap)
                 answers = score(prompts)
@@ -298,7 +325,7 @@ def main() -> None:
 
             with tinker.ServiceClient(user_metadata={"issue": "HOK-3724"}) as service:
                 clients = {role: paid_samplers(service, paths) for role, paths in roles.items()}
-                score_batches(db, bundle, positions, clients, cap)
+                score_batches(db, bundle, positions, clients, cap, verify_prices=verify_rates)
         publish_scores(db, plan, args.out, len(positions))
         folders = {role: args.out / role for role in evaluate.MODELS}
         result = evaluate.evaluate(

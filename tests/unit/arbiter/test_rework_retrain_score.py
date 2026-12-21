@@ -112,3 +112,12 @@ def test_paid_sampler_submits_once_per_reserved_prompt(monkeypatch):
     (ask,) = scoring.paid_samplers(service, ["sampler"])
     assert ask([Bundle().prompt(0), Bundle().prompt(1)]) == [None, 0.4]
     assert requests == [0, 1]
+
+
+def test_paid_rate_change_blocks_comparison():
+    current = {"tinker_id": scoring.PAID_MODEL, "prefill": "$0.15", "sample": "$0.50"}
+    scoring.check_rates([current])
+    with pytest.raises(remote.SpendCapError, match="published Tinker rates|Published Tinker rates"):
+        scoring.check_rates([{**current, "prefill": "$0.16"}])
+    with pytest.raises(ValueError, match="unique published rate"):
+        scoring.check_rates([current, current])
