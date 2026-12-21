@@ -1,0 +1,20 @@
+[Unit]
+Description=Dispatch a Rework Risk model retrain
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+User=scan
+UMask=0077
+Environment=AWS_DEFAULT_REGION=us-east-1
+Environment=REWORK_TINKER_SECRET_ID=hokusai/development/rework-risk/tinker-api-key
+Environment=HF_HOME=/data/rework-training/hf-cache
+EnvironmentFile=/data/rework-training/first-comparison.env
+ExecStart=/usr/bin/python3 /data/rework-training/code/recurring/scripts/arbiter/rework_retrain.py --state-dir /data/rework-training --latest /data/rework-training/monthly-snapshots/latest --launcher /data/rework-training/code/recurring/deploy/rework-retrain-launcher --baseline-snapshot ${REWORK_FIRST_SNAPSHOT} --baseline-result /data/rework-training/runs/first-/comparison/result.json
+TimeoutStartSec=infinity
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/data/rework-training
+PrivateTmp=yes

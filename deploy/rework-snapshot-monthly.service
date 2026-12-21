@@ -1,0 +1,20 @@
+[Unit]
+Description=Publish the monthly Rework Risk training snapshot
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+User=scan
+UMask=0077
+Nice=10
+MemoryHigh=6G
+MemoryMax=9G
+TimeoutStartSec=infinity
+WorkingDirectory=/data/rework-training/code/monthly
+ExecStart=/data/rework-training/venv/bin/python -m scripts.arbiter.rework_monthly_snapshot --queue /data/scan/queue.json --sdk /opt/hokusai-sdk --snapshots /data/rework-training/monthly-snapshots --anchor /data/rework-training/snapshots/latest --retrain-state /data/rework-training/state.json
+StandardOutput=append:/data/rework-training/monthly-snapshot.log
+StandardError=inherit
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/data/rework-training
+PrivateTmp=yes

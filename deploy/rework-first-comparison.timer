@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the first paid Rework Risk comparison when ready
+
+[Timer]
+OnCalendar=*-*-* *:15,45:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
