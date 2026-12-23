@@ -26,6 +26,12 @@ nice -n 10 ionice -c 2 -n 7 python3 scripts/arbiter/rework_stage_reports.py \
   --limit 8 --publish
 ```
 
+For a deferred canary, install the matching `deploy/rework-report-canary.*` units
+and the staging script at `/data/scan/report-publishing/rework_stage_reports.py`.
+Set `REWORK_REPORT_SNAPSHOT` and `REWORK_REPORT_STAGING_BUCKET` in
+`/etc/default/rework-report-canary`. Enable the timer. The service waits for the
+comparison receipt and idle training services, then stages eight reports once.
+
 The runner uses one SDK build at a time and resumes from matching report receipts.
 It skips reports under 300 PRs and those over the hosted 40 MiB limit. It uploads
 a private manifest last with report hashes and any skipped repos. The scan role
