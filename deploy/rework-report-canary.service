@@ -1,0 +1,24 @@
+[Unit]
+Description=Stage the first expanded Rework Risk report canary
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/data
+ConditionPathExists=/data/rework-training/runs/first-/comparison/result.json
+ConditionPathExists=!/data/scan/report-publishing/canary-complete
+
+[Service]
+Type=oneshot
+User=scan
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+Environment=AWS_DEFAULT_REGION=us-east-1
+EnvironmentFile=/etc/default/rework-report-canary
+ExecCondition=/bin/sh -c '! /usr/bin/systemctl is-active --quiet rework-first-training.service rework-first-resume.service rework-first-comparison.service rework-retrain.service'
+ExecStart=/usr/bin/python3 /data/scan/report-publishing/rework_stage_reports.py --snapshot ${REWORK_REPORT_SNAPSHOT} --sdk-cli /opt/hokusai-sdk/packages/scan/dist/cli.js --work-dir /data/scan/report-publishing/work --bucket ${REWORK_REPORT_STAGING_BUCKET} --comparison-result /data/rework-training/runs/first-/comparison/result.json --limit 8 --publish
+ExecStartPost=/usr/bin/touch /data/scan/report-publishing/canary-complete
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/data/scan/report-publishing
+PrivateTmp=yes
