@@ -59,7 +59,7 @@
 
 3. **Test with Authentication**
    ```bash
-   curl -H "Authorization: Bearer hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN" \
+   curl -H "Authorization: Bearer hk_live_REDACTED" \
         https://api.hokus.ai/api/v1/models
    ```
 

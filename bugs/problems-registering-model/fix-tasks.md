@@ -46,7 +46,7 @@
 ## 3. Validation Tasks
 
 7. [ ] Validate fix against original bug report
-   a. [ ] Test with API key `hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN`
+   a. [ ] Test with API key `hk_live_REDACTED`
    b. [ ] Verify read operations still work
    c. [ ] Verify write operations return proper 403 with explanation
    d. [ ] Test with properly scoped key to ensure writes work
