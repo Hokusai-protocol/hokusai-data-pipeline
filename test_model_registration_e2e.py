@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: ANN201, D205, T201
 """End-to-end test for model registration using Hokusai API key.
 Tests the complete flow as a third-party user would experience it.
 """
@@ -11,7 +12,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
 
 # Configuration
-HOKUSAI_API_KEY = "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
+HOKUSAI_API_KEY = "hk_live_REDACTED"
 MLFLOW_TRACKING_URI = "https://registry.hokus.ai"
 
 # Set up MLflow with Hokusai authentication

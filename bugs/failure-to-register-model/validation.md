@@ -31,8 +31,8 @@
 
 ```
 ✅ SUCCESS: Authentication headers are now properly forwarded to MLflow!
-   - Authorization: Bearer hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN
-   - X-API-Key: hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN
+   - Authorization: Bearer hk_live_REDACTED
+   - X-API-Key: hk_live_REDACTED
    - User Context: gtm_backend_user
 
 ✅ Bearer authentication forwarded correctly
@@ -61,7 +61,7 @@
 ### For Third-Party Users
 
 1. Set tracking URI: `https://registry.hokus.ai/api/mlflow`
-2. Set API key: `hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN`
+2. Set API key: `hk_live_REDACTED`
 3. Use standard MLflow client:
    ```python
    import mlflow
@@ -119,7 +119,7 @@
 After deployment, verify with:
 ```bash
 curl -X POST https://registry.hokus.ai/api/mlflow/api/2.0/mlflow/experiments/create \
-  -H "Authorization: Bearer hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN" \
+  -H "Authorization: Bearer hk_live_REDACTED" \
   -H "Content-Type: application/json" \
   -d '{"name": "test-experiment"}'
 ```

@@ -43,7 +43,7 @@ grep -r "Authorization" src/api/routes/
 grep -r "X-API-Key" src/api/routes/
 
 # Test with curl
-curl -H "Authorization: Bearer hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN" \
+curl -H "Authorization: Bearer hk_live_REDACTED" \
      https://registry.hokus.ai/api/mlflow/api/2.0/mlflow/experiments/search
 
 # Check recent changes
@@ -144,7 +144,7 @@ Temporarily revert auth-related changes from webhook branch.
 The auth service is receiving the API key but incorrectly rejecting it as invalid, possibly due to format validation, database lookup issues, or key expiration.
 
 #### Supporting Evidence
-- API key format appears correct: "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
+- API key format appears correct: "hk_live_REDACTED"
 - Error: "API key required" suggests key not recognized
 - Multiple retry attempts all fail
 - Previous tickets show auth service was "fully operational"
@@ -165,7 +165,7 @@ If the auth service incorrectly validates API keys, all authenticated requests f
 aws logs tail /ecs/hokusai-auth-development --follow --since 1h
 
 # Test auth directly
-curl -H "X-API-Key: hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN" \
+curl -H "X-API-Key: hk_live_REDACTED" \
      https://auth.hokus.ai/api/validate
 
 # Check database for key

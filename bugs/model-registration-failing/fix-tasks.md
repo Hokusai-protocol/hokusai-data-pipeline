@@ -40,7 +40,7 @@
   - [ ] `curl https://registry.hokus.ai/api/mlflow/health` returns 200
   - [ ] `curl https://registry.hokus.ai/api/2.0/mlflow/experiments/list` returns valid response
 - [ ] Validate model registration
-  - [ ] Use test script with API key `hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN`
+  - [ ] Use test script with API key `hk_live_REDACTED`
   - [ ] Register a test model
   - [ ] Verify model appears in MLflow UI
 

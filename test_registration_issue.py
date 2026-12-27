@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: ANN201, D205, D400, D415, F401, F841, T201
 """Test script to reproduce the LSCOR model registration issue.
 This simulates what the third party was trying to do.
 """
@@ -60,7 +61,7 @@ def test_authentication_setup():
 
     # Set the environment variables as the user would
     os.environ["MLFLOW_TRACKING_URI"] = "https://registry.hokus.ai/api/mlflow"
-    os.environ["MLFLOW_TRACKING_TOKEN"] = "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
+    os.environ["MLFLOW_TRACKING_TOKEN"] = "hk_live_REDACTED"
 
     try:
         import mlflow
