@@ -109,3 +109,52 @@ def test_tied_with_reads_pairwise_separation():
 def test_size_buckets_are_fixed_edges():
     loc = pd.Series([0, 9, 10, 49, 50, 199, 200, 999, 1000, np.nan])
     assert list(ar.size_bucket(loc)) == ["xs", "xs", "s", "s", "m", "m", "l", "l", "xl", "unknown"]
+
+
+def test_groups_keep_unclear_prs_out_and_never_rank_multiple():
+    n = 1200
+    rows = [
+        {
+            "repo": f"o/r{i % 12}",
+            "pr": i,
+            "merged_at": "2026-05-02T10:00:00Z",
+            "dependency_bot": False,
+            "bot": False,
+            "agent": agent,
+            "unreliable_marker": unreliable,
+            "signals": "",
+            **{f"resolved_{h}": True for h in ar.HORIZONS},
+            **{f"rework_{h}": i % 20 == 0 for h in ar.HORIZONS},
+        }
+        for offset, agent, unreliable in (
+            (0, "multiple", False),
+            (n, "codex", False),
+            (2 * n, "unmarked", False),
+            (3 * n, "unmarked", True),
+        )
+        for i in range(offset, offset + n)
+    ]
+    export = pd.DataFrame(rows)
+    shapes = pd.DataFrame(
+        {
+            "repo": export["repo"],
+            "pr": export["pr"],
+            "loc_touched": 60,
+            "files_touched": 1,
+            "tests_changed": False,
+            "file_fix_commits_90d": 0,
+        }
+    )
+    df = ar.prepare(export, shapes, ("2026-04-01", "2026-08-01"))
+    assert df["group"].value_counts().to_dict() == {
+        "multiple": n,
+        "codex": n,
+        "unmarked": n,
+        ar.EXCLUDED_MARKER: n,
+    }
+    result = ar.analyse(df, b=20)
+    agents = result["horizons"]["30"]["agents"]
+    assert set(agents) == {"multiple", "codex", "unmarked"}
+    assert agents["codex"]["leaderboard_eligible"] is True
+    assert agents["multiple"]["leaderboard_eligible"] is False
+    assert result["coverage"]["excluded_unreliable_marker_prs"] == n
