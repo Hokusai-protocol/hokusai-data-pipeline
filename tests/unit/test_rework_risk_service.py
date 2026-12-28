@@ -655,6 +655,25 @@ class TestInstallationRoutes:
         assert response.status_code == expected and response.json()["error"] == error
         assert score_ids(env[5]) == []
 
+    def test_a_full_cap_says_which_limit_and_nothing_internal(self, client, env):
+        env[2].error = UsageChargeError(
+            429,
+            "usage_cap_reached",
+            "cap",
+            {
+                "scope": "pull_request",
+                "period": "total",
+                "limit_count": 5,
+                "cap_id": 3,
+                "scope_key": "octo/hello#5",
+            },
+        )
+        body = client.post(
+            f"{self.BASE}/scores", json={"inputs": INPUTS}, headers=self.TOKEN
+        ).json()
+        assert (body["scope"], body["period"], body["limit_count"]) == ("pull_request", "total", 5)
+        assert "cap_id" not in body and "scope_key" not in body
+
     def test_bad_installation_ids_are_422(self, client):
         for bad in ("0", "-1", "abc", str(2**63)):
             url = self.BASE.replace("42", bad)
