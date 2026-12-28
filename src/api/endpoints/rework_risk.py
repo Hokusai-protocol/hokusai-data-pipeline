@@ -40,6 +40,8 @@ from src.api.services.rework_risk import (
     ReworkRiskError,
     get_rework_risk_service,
 )
+from src.api.services.rework_training import TrainingError
+from src.arbiter.rework_live.github import parse_repo
 from src.arbiter.rework_live.scorer import MODEL_ID
 from src.middleware.auth import REWORK_RISK_SERVICE_CALLER, require_auth
 
@@ -229,6 +231,62 @@ async def withdraw_consent(
         body = await get_rework_risk_service().withdraw_consent(installation_id, consent_id)
     except ReworkRiskError as error:
         return _error(request, error)
+    return _render(200, body)
+
+
+class TrainingGrantRecord(BaseModel):
+    """An admin's agreement to train on one repo's PRs, as the website collected it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repo: str = Field(..., min_length=3, max_length=140)
+    terms_version: str = Field(..., min_length=1, max_length=32)
+    granted_by: str = Field(..., min_length=1, max_length=255)
+    granted_at: datetime | None = None
+
+
+def _training_error(request: Request, error: TrainingError) -> JSONResponse:
+    return _error(
+        request, ReworkRiskError(error.status, error.code, error.message, **error.details)
+    )
+
+
+@installations.post("/training-grants")
+async def record_training_grant(
+    request: Request, installation_id: InstallationId, payload: TrainingGrantRecord
+) -> JSONResponse:
+    """Record a training grant for one repo (HOK-3646). Refused while training is off."""
+    try:
+        parse_repo(payload.repo)
+    except ValueError:
+        return _error(
+            request, ReworkRiskError(422, "unsupported_input", "repo must be a GitHub owner/name")
+        )
+    try:
+        body = await get_rework_risk_service().training.record_grant(
+            installation_id,
+            repo=payload.repo,
+            terms_version=payload.terms_version,
+            granted_by=payload.granted_by,
+            granted_at=payload.granted_at,
+        )
+    except TrainingError as error:
+        return _training_error(request, error)
+    return _render(201, body)
+
+
+@installations.delete("/training-grants/{grant_id}")
+async def withdraw_training_grant(
+    request: Request, installation_id: InstallationId, grant_id: UUID
+) -> JSONResponse:
+    """End a grant and delete the PRs no training run has used.
+
+    Safe to repeat, and works with training and scoring off, so it is never lost.
+    """
+    try:
+        body = await get_rework_risk_service().training.withdraw_grant(installation_id, grant_id)
+    except TrainingError as error:
+        return _training_error(request, error)
     return _render(200, body)
 
 

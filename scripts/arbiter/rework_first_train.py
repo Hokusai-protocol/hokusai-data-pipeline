@@ -11,6 +11,32 @@ from pathlib import Path
 from scripts.arbiter import rework_expand_bundle, rework_retrain
 
 
+def fetch_contributed(run: Path, snapshot_id: str) -> Path | None:
+    """Fetch the PRs exported for this run, if ``REWORK_TRAINING_BUCKET`` is set (HOK-3646).
+
+    ``python -m src.arbiter.rework_contributions export --run <snapshot_id>`` writes them. A
+    run with none exported trains on public repos only. The first answer is kept, so a
+    resumed run never changes its inputs.
+    """
+    bucket = os.environ.get("REWORK_TRAINING_BUCKET", "").strip()
+    path, none = run / "contributed-private.jsonl", run / "contributed-none"
+    if not bucket or none.exists():
+        return None
+    if not path.exists():
+        import boto3
+
+        client = boto3.client("s3")
+        try:
+            body = client.get_object(Bucket=bucket, Key=f"exports/{snapshot_id}.jsonl")["Body"]
+        except client.exceptions.NoSuchKey:
+            none.touch()
+            return None
+        partial = path.with_suffix(".partial")
+        partial.write_bytes(body.read())
+        partial.replace(path)
+    return path
+
+
 def main() -> None:
     """Resume preparation or the existing trainer in the same private run directory."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -39,7 +65,8 @@ def main() -> None:
         rework_retrain.write_state(provenance, source)
     bundle = run / "bundle"
     if not bundle.exists():
-        counts = rework_expand_bundle.build(snapshot, args.baseline, run)
+        contributed = fetch_contributed(run, snapshot_id)
+        counts = rework_expand_bundle.build(snapshot, args.baseline, run, contributed)
         print(json.dumps(counts), flush=True)  # noqa: T201 - aggregate preparation status
     if args.prepare_only:
         return
