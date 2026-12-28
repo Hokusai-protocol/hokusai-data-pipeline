@@ -31,6 +31,14 @@ nice -n 10 python3 rework_stage_reports.py --snapshot "$snapshot" --sdk-dir "$sd
   --bucket "$staging_bucket" --jobs 3 --limit 8 --publish
 ```
 
+The script compares the new scans' rework evidence with the published repos, prints both rates,
+and stops if the new scans found no fixes through issues. Read both rates before publishing. The
+scan server's GitHub token must be a classic token with no scopes: the first scans used a
+fine-grained token, and GitHub returned no issue or PR mentions for it, without an error.
+
+To rebuild after only the outcomes changed, pass `--reuse-features <earlier reports folder>`.
+It skips the slow diff features and gives the same report.
+
 Building doesn't wait for retraining. Training runs on Tinker, and the server is nearly idle.
 
 A rerun continues where the last one stopped. Reports are kept in a folder named for the SDK

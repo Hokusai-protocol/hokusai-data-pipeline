@@ -1,4 +1,5 @@
 import argparse
+import gzip
 import hashlib
 import json
 import subprocess
@@ -25,11 +26,12 @@ class FakeS3:
 @pytest.fixture()
 def bench(tmp_path, monkeypatch):
     """A fake SDK and bucket. The SDK writes 300 PRs, or 10 for sample/small."""
-    s3, built = FakeS3(), []
+    s3, built, commands = FakeS3(), [], []
 
     def run(command, **_):
         repo, out = command[command.index("--repo") + 1], command[command.index("--out") + 1]
         built.append(repo)
+        commands.append(command)
         if repo == "sample/broken":
             return subprocess.CompletedProcess(command, 3, b"", b"no labels")
         owner, name = repo.split("/")
@@ -54,6 +56,8 @@ def bench(tmp_path, monkeypatch):
         limit=None,
         jobs=2,
         heap_mb=1024,
+        reuse_features=None,
+        commands=commands,
     )
     return args, s3, built
 
@@ -112,3 +116,37 @@ def test_the_sdk_must_be_unedited_and_use_the_named_rule(tmp_path):
     (built / "public-agents.js").write_text("edited")
     with pytest.raises(ValueError, match="local edits"):
         staging.sdk_commit(tmp_path, "1.0.0")
+
+
+def test_features_are_reused_only_where_an_earlier_report_exists(bench, tmp_path):
+    args, _, _ = bench
+    args.reuse_features = tmp_path / "earlier"
+    args.reuse_features.mkdir()
+    (args.reuse_features / "sample__one.json").write_text("{}")
+    staging.stage(args, PLAN, ["sample/one", "sample/two"], COMMITS[0])
+    reused = {c[c.index("--repo") + 1]: "--reuse-features" in c for c in args.commands}
+    assert reused == {"sample/one": True, "sample/two": False}
+
+
+def test_new_scans_without_any_issue_evidence_are_refused(tmp_path):
+    plan = {"repos": [{"repo": "a/old", "imported": True}, {"repo": "a/new", "imported": False}]}
+
+    def scan(name, evidence, reworked):
+        folder = tmp_path / "corpus" / name
+        folder.mkdir(parents=True, exist_ok=True)
+        month = {"30": {"rows": 100, "true": reworked}}
+        (folder / "corrective.cr-0.2.0.summary.json").write_text(
+            json.dumps({"corrective_by_horizon": month})
+        )
+        with gzip.open(folder / "candidates.jsonl.gz", "wt") as file:
+            file.write(json.dumps({"evidence": [{"kind": evidence}]}) + "\n")
+
+    scan("a__old", "closes_issue_citing_original", 3)
+    scan("a__new", "cites_original_pr", 1)
+    with pytest.raises(ValueError, match="no fixes through issues"):
+        staging.outcome_check(tmp_path, plan)
+    scan("a__new", "closes_issue_citing_original", 2)
+    assert staging.outcome_check(tmp_path, plan) == {
+        "new": {"rework_rate": 0.02, "issue_links": 1},
+        "published": {"rework_rate": 0.03, "issue_links": 1},
+    }

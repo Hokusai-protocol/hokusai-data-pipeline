@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import gzip
 import hashlib
 import json
 import os
@@ -33,6 +34,34 @@ def read_plan(snapshot: Path) -> dict:
     if snapshot.name != expected:
         raise ValueError("Snapshot provenance does not match the snapshot ID")
     return json.loads(data)["plan"]
+
+
+def outcome_check(snapshot: Path, plan: dict) -> dict:
+    """Compare rework evidence in the new scans with the repos already published.
+
+    A scan can finish cleanly with one kind of evidence missing. In December 2026 the
+    scan token could not see issue mentions, so no fix was found through an issue.
+    """
+    totals = {}
+    for side, imported in (("new", False), ("published", True)):
+        rows = reworked = issue_links = 0
+        for entry in plan["repos"]:
+            if entry["imported"] is not imported:
+                continue
+            repo = snapshot / "corpus" / entry["repo"].replace("/", "__")
+            summary = json.loads((repo / "corrective.cr-0.2.0.summary.json").read_text())
+            month = summary["corrective_by_horizon"]["30"]
+            rows += month["rows"]
+            reworked += month["true"]
+            with gzip.open(repo / "candidates.jsonl.gz", "rt") as lines:
+                issue_links += sum("closes_issue_citing_original" in line for line in lines)
+        totals[side] = {
+            "rework_rate": round(reworked / rows, 5) if rows else None,
+            "issue_links": issue_links,
+        }
+    if totals["published"]["issue_links"] and not totals["new"]["issue_links"]:
+        raise ValueError("The new scans found no fixes through issues. Check the scan token")
+    return totals
 
 
 def sdk_commit(sdk: Path, attribution_version: str) -> str:
@@ -102,6 +131,9 @@ def build(args: argparse.Namespace, plan: dict, out: Path, repo: str) -> tuple[i
         return report_files(report, repo)
     except (OSError, KeyError, ValueError, TypeError):
         pass
+    reuse = []
+    if args.reuse_features and (args.reuse_features / report.name).exists():
+        reuse = ["--reuse-features", str(args.reuse_features)]
     result = subprocess.run(  # noqa: S603 - pinned SDK and validated slug
         [
             shutil.which("node") or "/usr/local/bin/node",
@@ -120,6 +152,7 @@ def build(args: argparse.Namespace, plan: dict, out: Path, repo: str) -> tuple[i
             plan["as_of"],
             "--out",
             str(out),
+            *reuse,
         ],
         env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
         capture_output=True,
@@ -195,6 +228,7 @@ def main() -> None:
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--sdk-dir", type=Path, help="A built hokusai-sdk checkout")
     parser.add_argument("--attribution-version", help="The rule the SDK must use, such as 2.0.0")
+    parser.add_argument("--reuse-features", type=Path, help="Earlier reports for the same PRs")
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--heap-mb", type=int, default=8192)
     parser.add_argument("--work-dir", type=Path)
@@ -215,6 +249,7 @@ def main() -> None:
     if not all(re.fullmatch(r"[\w.-]+/[\w.-]+", repo) for repo in repos):
         raise ValueError("Unsupported repository slug in snapshot")
     repos = repos[: args.limit]
+    outcomes = outcome_check(args.snapshot, plan)
     missing = sum(
         not all(
             (args.snapshot / "corpus" / repo.replace("/", "__") / name).exists() for name in INPUTS
@@ -232,6 +267,7 @@ def main() -> None:
         result = stage(args, plan, repos, commit)
     else:
         result = {"selected": len(repos), "missing_inputs": missing, "dry_run": True}
+    result["outcomes"] = outcomes
     print(json.dumps(result), flush=True)  # noqa: T201 - aggregate status
 
 
