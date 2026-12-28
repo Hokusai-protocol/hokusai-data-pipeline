@@ -49,6 +49,7 @@ from src.api.models.rework_risk_score import (
     ReworkRiskScoreRequest,
 )
 from src.api.services.contributor_logger import ContributorLogger
+from src.api.services.rework_training import ReworkTraining, active_grant
 from src.api.services.usage_charges import UsageChargeClient, UsageChargeError
 from src.arbiter.rework_consent import (
     CURRENT_DISCLOSURE_VERSION,
@@ -74,6 +75,8 @@ WORKERS = int(os.getenv("REWORK_RISK_WORKERS", "1"))
 MAX_REPO_KB = int(os.getenv("REWORK_RISK_MAX_REPO_KB", "2000000"))
 RETRY_AFTER_SECONDS = 5
 TERMINAL = ("scored", "abstained")
+# The auth service's name for scores the training budget pays for (HOK-3646).
+CONTRIBUTING = "contributing"
 ENDPOINT = "/api/v1/models/rework-risk/predict"
 
 
@@ -253,12 +256,19 @@ class ReworkRiskService:
         contributor_logger: ContributorLogger | None = None,
         app_tokens: GitHubAppTokens | None = None,
         private_clones: Callable[[str], PrivateCloneCache] = PrivateCloneCache,
+        training: ReworkTraining | None = None,
     ) -> None:
         self._logger = contributor_logger or ContributorLogger()
         self._session_factory = session_factory
         self.github = github or GitHubClient()
         self.app_tokens = app_tokens or GitHubAppTokens.from_env()
         self._private_clones = private_clones
+        self.training = training or ReworkTraining(
+            session=self._session,
+            github=self.github,
+            app_tokens=self.app_tokens,
+            private_clones=private_clones,
+        )
         self.billing = billing or UsageChargeClient.from_env(timeout=10.0)
         self.clones = clones or CloneCache()
         self._scorer = scorer
@@ -334,13 +344,14 @@ class ReworkRiskService:
         # Reserve first: a refused request must leave no score row behind for a worker to run.
         request_id = uuid4()
         charge = await self._authorize(request_id, caller, resolved, model.version)
+        grant_id = await self._training_grant(request_id, caller, resolved.repo, charge)
         score = await self._db(
             lambda s: _get_or_create_score(s, resolved.repo, resolved.pr_number,
                                            resolved.head_sha, model.version)
         )  # fmt: skip
         consent_id = consent.consent_id if consent is not None else None
         status = await self._db(
-            lambda s: _add_request(s, request_id, score.id, caller, charge, consent_id)
+            lambda s: _add_request(s, request_id, score.id, caller, charge, consent_id, grant_id)
         )
         if status in TERMINAL:
             await self._settle(score.id)
@@ -412,6 +423,35 @@ class ReworkRiskService:
             )
         except UsageChargeError as error:
             raise _billing_error(error) from None
+
+    async def _training_grant(
+        self, request_id: UUID, caller: Caller, repo: str, charge: dict[str, Any]
+    ) -> UUID | None:
+        """Return the grant a contributing repo's free score is given for (HOK-3646).
+
+        The auth service says whether the training budget paid. Such a score is free only
+        while the grant is in force, so a withdrawal ends it even before the auth service
+        hears of it. A score anyone else paid for is never linked to a grant.
+        """
+        if charge.get("program") != CONTRIBUTING:
+            return None
+        grant = await self._db(lambda s: active_grant(s, caller.github_installation_id or 0, repo))
+        if grant is not None:
+            return grant.id
+        if charge.get("status") == "reserved" and not charge.get("deduplicated"):
+            try:
+                await self.billing.release(
+                    str(charge["id"]),
+                    idempotency_key=f"{request_id}:release",
+                    reason="training_grant_required",
+                )
+            except UsageChargeError as error:  # the reservation expires by itself
+                logger.warning("rework risk: releasing a charge failed: %s", error.error)
+        raise ReworkRiskError(
+            403,
+            "training_grant_required",
+            "Free scores for this repo need a training grant that is in force",
+        )
 
     async def read_request(self, request_id: UUID, caller: Caller) -> tuple[int, dict[str, Any]]:
         def read(session: Session) -> tuple[ReworkRiskScoreRequest, ReworkRiskScore] | None:
@@ -584,6 +624,9 @@ class ReworkRiskService:
 
         The auth service decides who pays. Withdrawing also refuses new scores.
         """
+        if not active:
+            # An uninstall ends every training grant too, whatever billing answers.
+            await self.training.withdraw_installation(installation_id)
         try:
             if active:
                 link = await self.billing.link_sponsored_installation(
@@ -604,6 +647,7 @@ class ReworkRiskService:
         self._workers = [
             *(asyncio.create_task(self._work()) for _ in range(WORKERS)),
             asyncio.create_task(watch_loop(self._model_loader, self.github, self.clones)),
+            asyncio.create_task(self.training.loop()),
         ]
         asyncio.create_task(self._resume())
 
@@ -777,6 +821,17 @@ class ReworkRiskService:
             await self._db(lambda s, r=request.id, o=outcome: _mark_settled(s, r, o))
             if score.status in TERMINAL:
                 self._log_inference(request, score)
+            if outcome == "committed" and request.training_grant_id is not None:
+                await self._contribute(request.training_grant_id, score)
+
+    async def _contribute(self, grant_id: UUID, score: ReworkRiskScore) -> None:
+        """Remember a free score's PR for training. Never fails the score."""
+        try:
+            await self.training.contribute(
+                grant_id, score.pr_number, score.head_sha, (score.result or {}).get("base_sha")
+            )
+        except Exception as error:  # noqa: BLE001 - the score is already done and billed
+            logger.error("rework training: recording a PR failed: %s", type(error).__name__)
 
     def _log_inference(self, request: ReworkRiskScoreRequest, score: ReworkRiskScore) -> None:
         self._logger.log_inference(
@@ -831,6 +886,7 @@ def _add_request(
     caller: Caller,
     charge: dict[str, Any],
     consent_id: UUID | None = None,
+    training_grant_id: UUID | None = None,
 ) -> str:
     owner = charge.get("status") == "reserved" and not charge.get("deduplicated")
     session.add(
@@ -843,6 +899,7 @@ def _add_request(
             charge_id=str(charge["id"]) if owner else None,
             charge_status="reserved" if owner else "not_owner",
             consent_id=consent_id,
+            training_grant_id=training_grant_id,
         )
     )
     # A retryable failure runs again for a new request.

@@ -18,6 +18,7 @@ from scripts.arbiter import rework_retrain
 from src.arbiter import outcome_model
 from src.arbiter import outcome_remote as remote
 from src.arbiter import outcome_scale as scale
+from src.arbiter.rework_model import repo_digest
 
 
 def additions(snapshot: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -100,7 +101,36 @@ def render(cache: Path, added: pd.DataFrame, old: remote.Bundle) -> list[np.ndar
     return prompts
 
 
-def build(snapshot: Path, baseline: Path, run: Path) -> dict:
+def contributions(
+    path: Path, renderer: learning.Renderer, held_out: set[str], old: remote.Bundle
+) -> tuple[list[str], list[np.ndarray], np.ndarray, np.ndarray]:
+    """Read the PRs that contributing repos let this run learn from (HOK-3646).
+
+    ``src.arbiter.rework_contributions export`` wrote the file: text without secrets, labels and
+    weights, sampled already. It holds training rows only, so a held-out repo is an error.
+    """
+    ids, prompts, labels, weights, repos = [], [], [], [], set()
+    with path.open() as stream:
+        for line in stream:
+            row = json.loads(line)
+            if row["schema"] != "rework-contribution/v1" or row["label_definition"] != "cr-0.2.0":
+                raise ValueError("Unsupported contribution format")
+            if row["repo_digest"] in held_out:
+                raise ValueError("A held-out repo appears in the contributed rows")
+            question = renderer.question(row["state"])
+            if (question.yes, question.no) != (old.manifest["yes"], old.manifest["no"]):
+                raise ValueError("The prompt tokenizer differs from the legacy bundle")
+            ids.append(row["contribution_id"].replace("-", "")[:20])
+            prompts.append(question.tokens)
+            labels.append(row["label"])
+            weights.append(row["weight"])
+            repos.add(row["repo_digest"])
+    # The served model's manifest must list these as training repos.
+    path.with_name("contributed-repos.json").write_text(json.dumps(sorted(repos)))
+    return ids, prompts, np.array(labels, old.labels.dtype), np.array(weights, old.weights.dtype)
+
+
+def build(snapshot: Path, baseline: Path, run: Path, contributed: Path | None = None) -> dict:
     """Keep the old weighted examples and add verified, weighted examples from new repos."""
     train, held = additions(snapshot)
     added = pd.concat([train, held], ignore_index=True)
@@ -116,21 +146,37 @@ def build(snapshot: Path, baseline: Path, run: Path) -> dict:
     if missing:
         raise ValueError("Some eligible sampled PRs could not reconstruct merge-time state")
     current_ids = learning.row_ids(added, run)
-    ids = np.concatenate((old.ids, np.array(current_ids)))
+    extra = ([], [], np.zeros(0, old.labels.dtype), np.zeros(0, old.weights.dtype))
+    if contributed is not None:
+        view = pd.read_parquet(snapshot / f"{rework_retrain.EVAL_VIEW}.parquet", columns=["repo"])
+        held_out = {repo_digest(repo) for repo in view["repo"].unique()}
+        renderer = learning.cookbook_renderer(old.manifest["prompt_tokens"])
+        extra = contributions(contributed, renderer, held_out, old)
+    ids = np.concatenate((old.ids, np.array(current_ids), np.array(extra[0], old.ids.dtype)))
     if len(np.unique(ids)) != len(ids):
         raise ValueError("Duplicate sample identity across training inputs")
     prompts = [old.prompt(index).tokens for index in range(len(old.ids))]
     prompts.extend(render(cache, added, old))
+    prompts.extend(extra[1])
     first = len(old.ids)
     score = np.arange(first + len(train), first + len(added))
-    runs, indices = merged_indices(old, np.arange(first, first + len(train)), score)
+    # Contributed rows come last, are trained on, and are never scored.
+    learned = np.concatenate(
+        (np.arange(first, first + len(train)), np.arange(first + len(added), len(ids)))
+    )
+    runs, indices = merged_indices(old, learned, score)
     with tempfile.TemporaryDirectory(dir=run) as temporary:
         bundle = Path(temporary) / "bundle"
         bundle.mkdir(mode=0o700)
         remote.save_tokens(bundle, "question", prompts)
         np.save(bundle / "ids.npy", ids)
-        np.save(bundle / "labels.npy", np.concatenate((old.labels, added["label"].to_numpy())))
-        np.save(bundle / "weights.npy", np.concatenate((old.weights, added["weight"].to_numpy())))
+        np.save(
+            bundle / "labels.npy", np.concatenate((old.labels, added["label"].to_numpy(), extra[2]))
+        )
+        np.save(
+            bundle / "weights.npy",
+            np.concatenate((old.weights, added["weight"].to_numpy(), extra[3])),
+        )
         np.save(bundle / "indices.npy", indices)
         (bundle / "manifest.json").write_text(json.dumps({**old.manifest, "runs": runs}))
         shutil.copy(remote.__file__, bundle / "outcome_remote.py")
@@ -140,6 +186,7 @@ def build(snapshot: Path, baseline: Path, run: Path) -> dict:
         "old_sample_rows": len(old.ids),
         "added_train_rows": len(train),
         "added_heldout_rows": len(held),
+        "contributed_train_rows": len(extra[0]),
         "training_runs": len(runs),
     }
 
@@ -149,10 +196,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("snapshot", "baseline", "run"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--contributed", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
     os.environ["GIT_NO_LAZY_FETCH"] = "1"
-    print(json.dumps(build(args.snapshot.resolve(), args.baseline, args.run)))  # noqa: T201
+    print(json.dumps(build(args.snapshot.resolve(), args.baseline, args.run, args.contributed)))  # noqa: T201
 
 
 if __name__ == "__main__":

@@ -43,6 +43,13 @@ reading the completed evaluation. Retries use the same snapshot and run director
 even if a newer snapshot appears. A filesystem lock protects the launch against
 overlapping invocations.
 
+## PRs from contributing repos
+
+Repos can let us train on their PRs (HOK-3646, switched off). They join a run only if
+they were exported for its snapshot id before it starts, and `REWORK_TRAINING_BUCKET`
+is set for the service, for example in `first-comparison.env`. Otherwise a run
+trains on public repos only. See [training grants](rework-training-grants.md).
+
 ## Paired evaluation record
 
 Run the offline evaluator after choosing the candidate on the common validation

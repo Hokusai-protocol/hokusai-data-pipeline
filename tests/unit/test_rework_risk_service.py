@@ -23,6 +23,9 @@ from src.api.models.rework_risk_score import (
     ReworkRiskConsent,
     ReworkRiskScore,
     ReworkRiskScoreRequest,
+    ReworkTrainingContribution,
+    ReworkTrainingGrant,
+    ReworkTrainingUse,
 )
 from src.api.services import rework_risk as service_module
 from src.api.services.rework_risk import Caller, ReworkRiskError, ReworkRiskService
@@ -176,12 +179,20 @@ def env():
         engine = create_engine(
             "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
         )
-    ReworkRiskScoreRequest.__table__.drop(engine, checkfirst=True)
+    for table in (ReworkTrainingUse, ReworkTrainingContribution, ReworkRiskScoreRequest):
+        table.__table__.drop(engine, checkfirst=True)
+    ReworkTrainingGrant.__table__.drop(engine, checkfirst=True)
     ReworkRiskScore.__table__.drop(engine, checkfirst=True)
     ReworkRiskConsent.__table__.drop(engine, checkfirst=True)
     ReworkRiskConsent.__table__.create(engine)
     ReworkRiskScore.__table__.create(engine)
-    ReworkRiskScoreRequest.__table__.create(engine)
+    for table in (
+        ReworkTrainingGrant,
+        ReworkRiskScoreRequest,
+        ReworkTrainingContribution,
+        ReworkTrainingUse,
+    ):
+        table.__table__.create(engine)
     factory = sessionmaker(bind=engine)
     github, billing, scorer, logger = FakeGitHub(), FakeBilling(), Scorer(), FakeLogger()
     service = ReworkRiskService(

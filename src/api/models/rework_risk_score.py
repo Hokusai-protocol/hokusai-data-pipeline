@@ -20,10 +20,12 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -102,6 +104,10 @@ class ReworkRiskScoreRequest(Base):
     consent_id: Mapped[str | None] = mapped_column(
         Uuid, ForeignKey("rework_risk_consents.id"), nullable=True
     )
+    # The training grant this free score was given for (HOK-3646).
+    training_grant_id: Mapped[str | None] = mapped_column(
+        Uuid, ForeignKey("rework_training_grants.id"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_now
     )
@@ -131,3 +137,79 @@ class ReworkRiskConsent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_now
     )
+
+
+class ReworkTrainingGrant(Base):
+    """One repo's agreement to train on its PRs in exchange for free scores (HOK-3646).
+
+    Separate from ``ReworkRiskConsent``: agreeing to a score is not agreeing to
+    training. Withdrawing keeps the row, as the record of what was agreed and
+    when it ended. PRs no training run used are then deleted.
+    """
+
+    __tablename__ = "rework_training_grants"
+    __table_args__ = (
+        # A repo has one grant in force at a time.
+        Index(
+            "uq_rework_training_grants_active",
+            "github_installation_id",
+            "repo",
+            unique=True,
+            postgresql_where=text("withdrawn_at IS NULL"),
+            sqlite_where=text("withdrawn_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    github_installation_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    repo: Mapped[str] = mapped_column(String(140), nullable=False)  # lowercased
+    terms_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    granted_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_now
+    )
+
+
+class ReworkTrainingContribution(Base):
+    """A scored PR that a grant lets us learn from. Identifiers only, never text.
+
+    ``waiting`` until 30 days after the merge, then ``stored`` (its text, without
+    secrets, is in the training bucket under this row's id) or ``dropped``.
+    """
+
+    __tablename__ = "rework_training_contributions"
+    __table_args__ = (
+        UniqueConstraint("grant_id", "pr_number", name="uq_rework_training_contributions_pr"),
+        Index("ix_rework_training_contributions_due", "status", "next_check_at"),
+    )
+
+    id: Mapped[str] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    grant_id: Mapped[str] = mapped_column(
+        Uuid, ForeignKey("rework_training_grants.id"), nullable=False
+    )
+    pr_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    # The last commit scored. Only a PR merged at this commit is used.
+    head_sha: Mapped[str] = mapped_column(String(40), nullable=False)
+    base_sha: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="waiting")
+    drop_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_check_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_now
+    )
+    stored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ReworkTrainingUse(Base):
+    """A training run that used a contributed PR. A PR with no use is deleted on withdrawal."""
+
+    __tablename__ = "rework_training_uses"
+
+    contribution_id: Mapped[str] = mapped_column(
+        Uuid, ForeignKey("rework_training_contributions.id"), primary_key=True
+    )
+    run_id: Mapped[str] = mapped_column(String(128), primary_key=True, index=True)
+    used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
