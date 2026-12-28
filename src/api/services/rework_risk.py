@@ -140,11 +140,16 @@ class ConsentClaim:
     disclosure_version: str
 
 
+# Which limit refused a score, so the caller can say it in words.
+_LIMIT_DETAILS = ("scope", "period", "limit_count", "resets_at")
+
+
 def _billing_error(error: UsageChargeError) -> ReworkRiskError:
     # No status code means the auth service could not be reached.
     code = error.status_code
     status = code if code is not None and 400 <= code < 500 else 503
-    return ReworkRiskError(status, error.error, error.message, retryable=error.retryable)
+    limit = {k: error.details[k] for k in _LIMIT_DETAILS if error.details.get(k) is not None}
+    return ReworkRiskError(status, error.error, error.message, retryable=error.retryable, **limit)
 
 
 def _now() -> datetime:

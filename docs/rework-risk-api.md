@@ -220,7 +220,7 @@ pays. Besides the errors above, expect:
 | 404 | `installation_not_linked` | Enrol the installation first. |
 | 409 | `installation_inactive` | It was withdrawn. An admin must restore it. |
 | 409 | `sponsored_usage_disabled` | Sponsored scoring is turned off. |
-| 429 | `usage_cap_reached`, `provider_spend_cap_reached` | A usage cap is full. |
+| 429 | `usage_cap_reached`, `provider_spend_cap_reached` | A usage cap is full. When the auth service says which, `scope` (for example `pull_request` or `repo`), `period` and `limit_count` name it. |
 | 403 | `consent_required` | A private repo without a consent that holds. `reason` is `missing`, `unknown`, `withdrawn`, `repo_mismatch`, `disclosure_outdated` or `disclosure_mismatch`; `disclosure_version` is the current one. Also a poll's `error` if the consent was withdrawn while queued. |
 | 404 | `repository_not_accessible` | The installation does not have this repo (or the App lacks a permission). |
 | 404 | `consent_not_found` | Withdrawing a consent this installation does not have. |
