@@ -1,7 +1,7 @@
 # Model 21 Endpoint Test Results
 
 **Test Date:** 2025-10-02
-**API Key Used:** hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN
+**API Key Used:** hk_live_REDACTED
 **Base URL:** https://api.hokus.ai
 
 ---
@@ -18,7 +18,7 @@ All HTTPS endpoints are **WORKING CORRECTLY**. The 404 bug is confirmed **RESOLV
 
 **Request:**
 ```bash
-curl -H "Authorization: Bearer hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN" \
+curl -H "Authorization: Bearer hk_live_REDACTED" \
   https://api.hokus.ai/api/v1/models/21/info
 ```
 
@@ -55,7 +55,7 @@ curl -H "Authorization: Bearer hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN" \
 
 **Request:**
 ```bash
-curl -H "Authorization: Bearer hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN" \
+curl -H "Authorization: Bearer hk_live_REDACTED" \
   https://api.hokus.ai/api/v1/models/21/health
 ```
 
@@ -87,7 +87,7 @@ curl -H "Authorization: Bearer hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN" \
 **Request:**
 ```bash
 curl -X POST https://api.hokus.ai/api/v1/models/21/predict \
-  -H "Authorization: Bearer hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN" \
+  -H "Authorization: Bearer hk_live_REDACTED" \
   -H "Content-Type: application/json" \
   -d '{
     "inputs": {

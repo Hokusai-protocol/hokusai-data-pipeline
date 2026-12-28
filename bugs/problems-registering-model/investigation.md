@@ -18,7 +18,7 @@
 ## 2. Reproduction Steps
 
 **Verified reproduction**:
-1. Obtain a Hokusai API key (example: hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN)
+1. Obtain a Hokusai API key (example: hk_live_REDACTED)
 2. Configure MLflow client to use https://registry.hokus.ai/api/mlflow
 3. Authenticate with the API key
 4. Attempt to create a run or register a model
@@ -78,7 +78,7 @@
 **Logs to examine**:
 ```bash
 # Auth service logs
-aws logs tail /ecs/hokusai-auth-development --follow --since 1d --filter-pattern "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
+aws logs tail /ecs/hokusai-auth-development --follow --since 1d --filter-pattern "hk_live_REDACTED"
 
 # API service logs
 aws logs tail /ecs/hokusai-api-development --follow --since 1d --filter-pattern "403"

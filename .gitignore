@@ -127,5 +127,10 @@ outputs/
 *.tfvars
 *.tfvars.json
 *.tfplan
+tfplan
+tfplan-*
 *.terraform.lock.hcl
 certs/
+
+# Local model 30 retrain runs: datasets, evals and release records stay out of this public repo
+data/model_30/retrain-*/

@@ -1,0 +1,1554 @@
+{
+ "method_version": "agent-reliability-1.1.0",
+ "bootstrap": {
+  "draws": 1000,
+  "seed": 3613,
+  "unit": "repo"
+ },
+ "coverage": {
+  "eligible_prs": 322806,
+  "named_agent_prs": 123674,
+  "unknown_prs": 199132,
+  "excluded_unmarked_bot_prs": 23280,
+  "excluded_unreliable_marker_prs": 478,
+  "size_known_share": {
+   "claude-code": 1.0,
+   "codex": 1.0,
+   "cursor": 1.0,
+   "devin": 1.0,
+   "github-copilot": 1.0,
+   "jules": 1.0,
+   "multiple": 1.0,
+   "unmarked": 1.0
+  },
+  "per_agent": {
+   "claude-code": 62441,
+   "codex": 17681,
+   "cursor": 11381,
+   "devin": 7508,
+   "github-copilot": 18258,
+   "jules": 2703,
+   "multiple": 3702
+  },
+  "signals": {
+   "claude-code": {
+    "co_author_trailer,landing_trailer,pr_body_footer": 20373,
+    "co_author_trailer,landing_trailer": 17754,
+    "co_author_trailer,pr_body_footer": 4336,
+    "pr_body_footer": 4074,
+    "co_author_trailer": 3191,
+    "branch_prefix,co_author_trailer,landing_trailer,pr_body_footer": 2425,
+    "branch_prefix": 1426,
+    "branch_prefix,co_author_trailer,commit_author,landing_trailer,pr_body_footer": 1051
+   },
+   "codex": {
+    "branch_prefix": 16998,
+    "branch_prefix,commit_author,landing_trailer": 356,
+    "co_author_trailer,landing_trailer": 98,
+    "pr_body_footer": 47,
+    "branch_prefix,pr_body_footer": 41,
+    "branch_prefix,co_author_trailer,landing_trailer": 40,
+    "branch_prefix,commit_author": 29,
+    "commit_author,landing_trailer": 21
+   },
+   "cursor": {
+    "general_co_author": 4095,
+    "commit_author,general_branch,general_co_author": 2734,
+    "bot_account,commit_author,general_branch,general_co_author": 1537,
+    "commit_author,general_branch": 1072,
+    "commit_author,general_co_author": 626,
+    "bot_account,commit_author,general_branch": 372,
+    "general_branch,general_co_author": 268,
+    "general_branch": 258
+   },
+   "devin": {
+    "bot_account,branch_prefix,commit_author,landing_trailer": 2144,
+    "branch_prefix,commit_author": 2061,
+    "branch_prefix,commit_author,landing_trailer": 997,
+    "branch_prefix": 408,
+    "bot_account,branch_prefix,commit_author": 390,
+    "bot_account,branch_prefix,co_author_trailer,landing_trailer": 337,
+    "branch_prefix,co_author_trailer,landing_trailer": 255,
+    "bot_account,commit_author,landing_trailer": 131
+   },
+   "github-copilot": {
+    "general_co_author": 7241,
+    "bot_account,branch_prefix,commit_author": 4523,
+    "bot_account,branch_prefix,commit_author,general_co_author": 2987,
+    "autofix_co_author": 1157,
+    "commit_author,general_co_author": 1023,
+    "autofix_co_author,general_co_author": 321,
+    "autofix_co_author,bot_account,branch_prefix,commit_author,general_co_author": 254,
+    "commit_author": 166
+   },
+   "jules": {
+    "bot_account,commit_author,landing_trailer": 905,
+    "commit_author,landing_trailer": 812,
+    "bot_account,commit_author": 333,
+    "commit_author": 306,
+    "branch_prefix,commit_author,landing_trailer": 108,
+    "bot_account,branch_prefix,commit_author,landing_trailer": 75,
+    "co_author_trailer,commit_author,landing_trailer": 45,
+    "bot_account,co_author_trailer,commit_author,landing_trailer": 30
+   },
+   "multiple": {
+    "branch_prefix,co_author_trailer,landing_trailer": 327,
+    "co_author_trailer,commit_author,general_co_author,landing_trailer": 303,
+    "co_author_trailer,general_co_author,landing_trailer": 250,
+    "bot_account,branch_prefix,co_author_trailer,commit_author": 224,
+    "branch_prefix,commit_author,general_co_author": 139,
+    "branch_prefix,general_co_author": 129,
+    "co_author_trailer,commit_author,landing_trailer,pr_body_footer": 122,
+    "branch_prefix,co_author_trailer,landing_trailer,pr_body_footer": 107
+   }
+  }
+ },
+ "horizons": {
+  "14": {
+   "comparison_rate": 0.01818744767955231,
+   "agents": {
+    "claude-code": {
+     "n": 62166,
+     "rework": 1273,
+     "raw_rate": 0.02047743139336615,
+     "expected": 1200.5581374002018,
+     "oe_fixed": 1.0603401537527124,
+     "ratio": 1.0573136766309235,
+     "adjusted_rate": 0.01922983717460001,
+     "repos": 183,
+     "top_repo_share": 0.13531512402277773,
+     "raw_wilson": [
+      0.019393389910090177,
+      0.02162073203374054
+     ],
+     "raw_ci": [
+      0.0178567127645529,
+      0.023494064997734397
+     ],
+     "ratio_ci": [
+      0.9675417863488175,
+      1.1898157172438673
+     ],
+     "adjusted_ci": [
+      0.017597115616999698,
+      0.02163971110568184
+     ],
+     "design_effect": 6.832892306707986,
+     "leaderboard_eligible": true
+    },
+    "codex": {
+     "n": 17554,
+     "rework": 256,
+     "raw_rate": 0.014583570696137632,
+     "expected": 349.0539015879607,
+     "oe_fixed": 0.7334110830315089,
+     "ratio": 0.8132719655513914,
+     "adjusted_rate": 0.0147913413227126,
+     "repos": 144,
+     "top_repo_share": 0.10550301925487068,
+     "raw_wilson": [
+      0.012913410431069475,
+      0.016466138303923007
+     ],
+     "raw_ci": [
+      0.00926467109455938,
+      0.02019773062803263
+     ],
+     "ratio_ci": [
+      0.6890408545600389,
+      0.9473293563446339
+     ],
+     "adjusted_ci": [
+      0.012531894491384721,
+      0.017229503103821993
+     ],
+     "design_effect": 8.491847491700785,
+     "leaderboard_eligible": true
+    },
+    "cursor": {
+     "n": 11297,
+     "rework": 202,
+     "raw_rate": 0.017880853323891298,
+     "expected": 182.20575951163002,
+     "oe_fixed": 1.1086367442029543,
+     "ratio": 1.0374610267337032,
+     "adjusted_rate": 0.018868768143293847,
+     "repos": 129,
+     "top_repo_share": 0.07612640524032929,
+     "raw_wilson": [
+      0.01559599264398983,
+      0.020493484436706663
+     ],
+     "raw_ci": [
+      0.01031688591928571,
+      0.03368974163934502
+     ],
+     "ratio_ci": [
+      0.7349268565936719,
+      1.480558908002244
+     ],
+     "adjusted_ci": [
+      0.01336644375259525,
+      0.026927587675785916
+     ],
+     "design_effect": 22.05496174299676,
+     "leaderboard_eligible": true
+    },
+    "devin": {
+     "n": 7460,
+     "rework": 81,
+     "raw_rate": 0.010857908847184987,
+     "expected": 129.00276838281974,
+     "oe_fixed": 0.627893501941214,
+     "ratio": 0.6721774997873665,
+     "adjusted_rate": 0.012225193108755012,
+     "repos": 33,
+     "top_repo_share": 0.3131367292225201,
+     "raw_wilson": [
+      0.0087451280923896,
+      0.013474188828484213
+     ],
+     "raw_ci": [
+      0.007086173928159421,
+      0.013299433111102241
+     ],
+     "ratio_ci": [
+      0.530622549653172,
+      1.0320573156155448
+     ],
+     "adjusted_ci": [
+      0.009650669859407714,
+      0.018770488430056926
+     ],
+     "design_effect": 1.929496085027546,
+     "leaderboard_eligible": true
+    },
+    "github-copilot": {
+     "n": 18089,
+     "rework": 360,
+     "raw_rate": 0.019901597656034054,
+     "expected": 274.52724326375824,
+     "oe_fixed": 1.3113452629330558,
+     "ratio": 1.2031345303262029,
+     "adjusted_rate": 0.021881946321770557,
+     "repos": 133,
+     "top_repo_share": 0.28448228204986453,
+     "raw_wilson": [
+      0.017965937841777514,
+      0.022041125751199705
+     ],
+     "raw_ci": [
+      0.016062347015627945,
+      0.02557426195848401
+     ],
+     "ratio_ci": [
+      0.8471748150069912,
+      1.7055083175971972
+     ],
+     "adjusted_ci": [
+      0.015407947623374059,
+      0.031018843293340308
+     ],
+     "design_effect": 5.52698135099984,
+     "leaderboard_eligible": true
+    },
+    "jules": {
+     "n": 2636,
+     "rework": 22,
+     "raw_rate": 0.00834597875569044,
+     "expected": 26.938482340604352,
+     "oe_fixed": 0.816675554392291,
+     "ratio": 1.0638745256529178,
+     "adjusted_rate": 0.019349162272920974,
+     "repos": 14,
+     "top_repo_share": 0.3095599393019727,
+     "raw_wilson": [
+      0.005518059380944431,
+      0.012604793664202647
+     ],
+     "raw_ci": [
+      0.0,
+      0.017477812521653292
+     ],
+     "ratio_ci": [
+      0.30578760641463315,
+      1.4544605704869213
+     ],
+     "adjusted_ci": [
+      0.005561496092721675,
+      0.026452925527702686
+     ],
+     "design_effect": 8.864027002894531,
+     "leaderboard_eligible": false
+    },
+    "multiple": {
+     "n": 3664,
+     "rework": 82,
+     "raw_rate": 0.02237991266375546,
+     "expected": 54.768242087171956,
+     "oe_fixed": 1.4972180386853493,
+     "ratio": 1.1200734290160888,
+     "adjusted_rate": 0.020371276887486862,
+     "repos": 145,
+     "top_repo_share": 0.09770742358078603,
+     "raw_wilson": [
+      0.01806714538450357,
+      0.027693136433854928
+     ],
+     "raw_ci": [
+      0.014676892846955916,
+      0.031606611848389005
+     ],
+     "ratio_ci": [
+      0.9592767561435152,
+      1.306341796890552
+     ],
+     "adjusted_ci": [
+      0.01744679581257084,
+      0.023759023082559262
+     ],
+     "design_effect": 3.6712866820462025,
+     "leaderboard_eligible": false
+    },
+    "unmarked": {
+     "n": 174406,
+     "rework": 3172,
+     "raw_rate": 0.01818744767955231,
+     "expected": 3165.087839847438,
+     "oe_fixed": 1.0021838762468265,
+     "ratio": 1.0,
+     "adjusted_rate": 0.01818744767955231,
+     "repos": 196,
+     "top_repo_share": 0.034431154891460154,
+     "raw_wilson": [
+      0.017570832553500424,
+      0.018825287101934627
+     ],
+     "raw_ci": [
+      0.015401052779231272,
+      0.021135150047667625
+     ],
+     "ratio_ci": [
+      1.0,
+      1.0
+     ],
+     "adjusted_ci": [
+      0.01818744767955231,
+      0.01818744767955231
+     ],
+     "design_effect": 18.7222439071349,
+     "leaderboard_eligible": true
+    }
+   },
+   "overlap_chain_groups": [
+    [
+     "devin",
+     "codex",
+     "cursor",
+     "claude-code",
+     "github-copilot"
+    ]
+   ],
+   "pairwise": {
+    "claude-code/codex": {
+     "ci": [
+      1.1067959329354646,
+      1.610563381553106
+     ],
+     "separated": true
+    },
+    "claude-code/cursor": {
+     "ci": [
+      0.7068804334838077,
+      1.4888103061153897
+     ],
+     "separated": false
+    },
+    "claude-code/devin": {
+     "ci": [
+      1.031596537508318,
+      2.0569232637089896
+     ],
+     "separated": true
+    },
+    "claude-code/github-copilot": {
+     "ci": [
+      0.6075995964131194,
+      1.2946208600405549
+     ],
+     "separated": false
+    },
+    "codex/cursor": {
+     "ci": [
+      0.5262162081154512,
+      1.0870757200399184
+     ],
+     "separated": false
+    },
+    "codex/devin": {
+     "ci": [
+      0.7943513693071043,
+      1.583006143422511
+     ],
+     "separated": false
+    },
+    "codex/github-copilot": {
+     "ci": [
+      0.47696556023539743,
+      0.9629969148457878
+     ],
+     "separated": true
+    },
+    "cursor/devin": {
+     "ci": [
+      0.9069347976021567,
+      2.436473489984473
+     ],
+     "separated": false
+    },
+    "cursor/github-copilot": {
+     "ci": [
+      0.4972605442876663,
+      1.3268612056435052
+     ],
+     "separated": false
+    },
+    "devin/github-copilot": {
+     "ci": [
+      0.35637824255469086,
+      0.9677327683018903
+     ],
+     "separated": true
+    }
+   },
+   "tied_with": {
+    "claude-code": [
+     "cursor",
+     "github-copilot"
+    ],
+    "codex": [
+     "cursor",
+     "devin"
+    ],
+    "cursor": [
+     "claude-code",
+     "codex",
+     "devin",
+     "github-copilot"
+    ],
+    "devin": [
+     "codex",
+     "cursor"
+    ],
+    "github-copilot": [
+     "claude-code",
+     "cursor"
+    ]
+   }
+  },
+  "30": {
+   "comparison_rate": 0.021650755425589863,
+   "agents": {
+    "claude-code": {
+     "n": 62166,
+     "rework": 1447,
+     "raw_rate": 0.023276389022938583,
+     "expected": 1367.1758783107293,
+     "oe_fixed": 1.0583861396003422,
+     "ratio": 1.0662627722878857,
+     "adjusted_rate": 0.02308539450221643,
+     "repos": 183,
+     "top_repo_share": 0.13531512402277773,
+     "raw_wilson": [
+      0.02212025178904437,
+      0.024491439520159485
+     ],
+     "raw_ci": [
+      0.02003015519326534,
+      0.026788462433338694
+     ],
+     "ratio_ci": [
+      0.9597725271942877,
+      1.1859718552263614
+     ],
+     "adjusted_ci": [
+      0.02077980025048382,
+      0.02567718657913902
+     ],
+     "design_effect": 8.215377976826659,
+     "leaderboard_eligible": true
+    },
+    "codex": {
+     "n": 17555,
+     "rework": 293,
+     "raw_rate": 0.01669040159498718,
+     "expected": 402.0668394223289,
+     "oe_fixed": 0.7287345567243717,
+     "ratio": 0.797107560872753,
+     "adjusted_rate": 0.01725798084834446,
+     "repos": 144,
+     "top_repo_share": 0.10549700939903162,
+     "raw_wilson": [
+      0.014898323609255928,
+      0.0186939529771009
+     ],
+     "raw_ci": [
+      0.011712045965638568,
+      0.02337180146266231
+     ],
+     "ratio_ci": [
+      0.6866999202615574,
+      0.9140683411601266
+     ],
+     "adjusted_ci": [
+      0.01486757202435504,
+      0.019790270096732537
+     ],
+     "design_effect": 9.896070164041943,
+     "leaderboard_eligible": true
+    },
+    "cursor": {
+     "n": 11295,
+     "rework": 229,
+     "raw_rate": 0.020274457724656927,
+     "expected": 203.9729224292211,
+     "oe_fixed": 1.1226980389000571,
+     "ratio": 1.086367913365245,
+     "adjusted_rate": 0.023520685994479318,
+     "repos": 129,
+     "top_repo_share": 0.07613988490482515,
+     "raw_wilson": [
+      0.017833734000992408,
+      0.023041382311056322
+     ],
+     "raw_ci": [
+      0.011418650144439753,
+      0.0338140035364272
+     ],
+     "ratio_ci": [
+      0.7785370776223082,
+      1.4917531749524071
+     ],
+     "adjusted_ci": [
+      0.016855915857354065,
+      0.03229758314624173
+     ],
+     "design_effect": 20.99013613492639,
+     "leaderboard_eligible": true
+    },
+    "devin": {
+     "n": 7460,
+     "rework": 95,
+     "raw_rate": 0.012734584450402145,
+     "expected": 148.42807259031682,
+     "oe_fixed": 0.6400406496028139,
+     "ratio": 0.682611395017665,
+     "adjusted_rate": 0.014779052364248176,
+     "repos": 33,
+     "top_repo_share": 0.3131367292225201,
+     "raw_wilson": [
+      0.010429275355811861,
+      0.015541461012337308
+     ],
+     "raw_ci": [
+      0.009266285486898167,
+      0.01645609468832245
+     ],
+     "ratio_ci": [
+      0.5623653517714021,
+      0.8972778968904006
+     ],
+     "adjusted_ci": [
+      0.012175634691028437,
+      0.0194267442943617
+     ],
+     "design_effect": 2.1615694894886457,
+     "leaderboard_eligible": true
+    },
+    "github-copilot": {
+     "n": 18089,
+     "rework": 419,
+     "raw_rate": 0.023163248382995192,
+     "expected": 406.49211812076845,
+     "oe_fixed": 1.0307702937440855,
+     "ratio": 1.0018893757952556,
+     "adjusted_rate": 0.02169166183883997,
+     "repos": 133,
+     "top_repo_share": 0.28448228204986453,
+     "raw_wilson": [
+      0.021070330305247156,
+      0.025458649719074914
+     ],
+     "raw_ci": [
+      0.0182660872271583,
+      0.03049768589731147
+     ],
+     "ratio_ci": [
+      0.8138996110134715,
+      1.3311530362766186
+     ],
+     "adjusted_ci": [
+      0.017621541419035398,
+      0.02882046882245642
+     ],
+     "design_effect": 8.254029760683384,
+     "leaderboard_eligible": true
+    },
+    "jules": {
+     "n": 2636,
+     "rework": 22,
+     "raw_rate": 0.00834597875569044,
+     "expected": 29.813322736097668,
+     "oe_fixed": 0.7379251281294662,
+     "ratio": 1.0241002014078862,
+     "adjusted_rate": 0.022172542991979464,
+     "repos": 14,
+     "top_repo_share": 0.3095599393019727,
+     "raw_wilson": [
+      0.005518059380944431,
+      0.012604793664202647
+     ],
+     "raw_ci": [
+      0.0,
+      0.018564691464566824
+     ],
+     "ratio_ci": [
+      0.27141869929350365,
+      1.4122557155794877
+     ],
+     "adjusted_ci": [
+      0.005876419876335368,
+      0.030576403096402888
+     ],
+     "design_effect": 8.904430907221988,
+     "leaderboard_eligible": false
+    },
+    "multiple": {
+     "n": 3664,
+     "rework": 101,
+     "raw_rate": 0.027565502183406112,
+     "expected": 71.56549392747155,
+     "oe_fixed": 1.4112946681030247,
+     "ratio": 1.1692319729176792,
+     "adjusted_rate": 0.025314755481420582,
+     "repos": 145,
+     "top_repo_share": 0.09770742358078603,
+     "raw_wilson": [
+      0.022738709824633174,
+      0.03338188893398314
+     ],
+     "raw_ci": [
+      0.01845193921384471,
+      0.0386403094320457
+     ],
+     "ratio_ci": [
+      1.0053625340896988,
+      1.322587956915155
+     ],
+     "adjusted_ci": [
+      0.02176685833962732,
+      0.028635028384000605
+     ],
+     "design_effect": 3.6495695517519646,
+     "leaderboard_eligible": false
+    },
+    "unmarked": {
+     "n": 174405,
+     "rework": 3776,
+     "raw_rate": 0.021650755425589863,
+     "expected": 3768.988662638024,
+     "oe_fixed": 1.0018602702182364,
+     "ratio": 1.0,
+     "adjusted_rate": 0.021650755425589863,
+     "repos": 196,
+     "top_repo_share": 0.034431352312147015,
+     "raw_wilson": [
+      0.0209781682296013,
+      0.022344414476761602
+     ],
+     "raw_ci": [
+      0.018360852418124348,
+      0.02500004076151235
+     ],
+     "ratio_ci": [
+      1.0,
+      1.0
+     ],
+     "adjusted_ci": [
+      0.021650755425589863,
+      0.021650755425589863
+     ],
+     "design_effect": 23.857307572003986,
+     "leaderboard_eligible": true
+    }
+   },
+   "overlap_chain_groups": [
+    [
+     "devin",
+     "codex",
+     "github-copilot",
+     "claude-code",
+     "cursor"
+    ]
+   ],
+   "pairwise": {
+    "claude-code/codex": {
+     "ci": [
+      1.1401929170035927,
+      1.579616650272802
+     ],
+     "separated": true
+    },
+    "claude-code/cursor": {
+     "ci": [
+      0.7136356595802748,
+      1.3872825692957855
+     ],
+     "separated": false
+    },
+    "claude-code/devin": {
+     "ci": [
+      1.1812311628149827,
+      1.9120822305379823
+     ],
+     "separated": true
+    },
+    "claude-code/github-copilot": {
+     "ci": [
+      0.7952639183951179,
+      1.361032203230001
+     ],
+     "separated": false
+    },
+    "codex/cursor": {
+     "ci": [
+      0.5366824883286055,
+      1.0235027145317934
+     ],
+     "separated": false
+    },
+    "codex/devin": {
+     "ci": [
+      0.8585689513959872,
+      1.4725927995666799
+     ],
+     "separated": false
+    },
+    "codex/github-copilot": {
+     "ci": [
+      0.5932216871028603,
+      1.0263310517088182
+     ],
+     "separated": false
+    },
+    "cursor/devin": {
+     "ci": [
+      1.0295436723502005,
+      2.250730998765638
+     ],
+     "separated": true
+    },
+    "cursor/github-copilot": {
+     "ci": [
+      0.694012144686626,
+      1.6132041501743764
+     ],
+     "separated": false
+    },
+    "devin/github-copilot": {
+     "ci": [
+      0.49238502029091274,
+      0.976817129580698
+     ],
+     "separated": true
+    }
+   },
+   "tied_with": {
+    "claude-code": [
+     "cursor",
+     "github-copilot"
+    ],
+    "codex": [
+     "cursor",
+     "devin",
+     "github-copilot"
+    ],
+    "cursor": [
+     "claude-code",
+     "codex",
+     "github-copilot"
+    ],
+    "devin": [
+     "codex"
+    ],
+    "github-copilot": [
+     "claude-code",
+     "codex",
+     "cursor"
+    ]
+   }
+  },
+  "60": {
+   "comparison_rate": 0.025056764753101993,
+   "agents": {
+    "claude-code": {
+     "n": 62166,
+     "rework": 1635,
+     "raw_rate": 0.026300550139947882,
+     "expected": 1517.746170429788,
+     "oe_fixed": 1.0772552300606422,
+     "ratio": 1.0836601006434976,
+     "adjusted_rate": 0.02715301621414695,
+     "repos": 183,
+     "top_repo_share": 0.13531512402277773,
+     "raw_wilson": [
+      0.02507155922928199,
+      0.027588080589635383
+     ],
+     "raw_ci": [
+      0.0226852618150197,
+      0.03051755972477352
+     ],
+     "ratio_ci": [
+      0.9880833446249863,
+      1.1816675788541393
+     ],
+     "adjusted_ci": [
+      0.024758171922726484,
+      0.029608766539715767
+     ],
+     "design_effect": 10.291518313861546,
+     "leaderboard_eligible": true
+    },
+    "codex": {
+     "n": 17555,
+     "rework": 343,
+     "raw_rate": 0.01953859299344916,
+     "expected": 445.0347080235106,
+     "oe_fixed": 0.7707264036176698,
+     "ratio": 0.8271140610938464,
+     "adjusted_rate": 0.02072480245281134,
+     "repos": 144,
+     "top_repo_share": 0.10549700939903162,
+     "raw_wilson": [
+      0.01759380142023398,
+      0.021693611729347813
+     ],
+     "raw_ci": [
+      0.013476806413910148,
+      0.026210217228696542
+     ],
+     "ratio_ci": [
+      0.7181391583807167,
+      0.9194319871496118
+     ],
+     "adjusted_ci": [
+      0.017994243951536273,
+      0.02303799100848492
+     ],
+     "design_effect": 10.353190017263179,
+     "leaderboard_eligible": true
+    },
+    "cursor": {
+     "n": 11295,
+     "rework": 251,
+     "raw_rate": 0.022222222222222223,
+     "expected": 230.81101278654378,
+     "oe_fixed": 1.0874697743825905,
+     "ratio": 1.09524493025572,
+     "adjusted_rate": 0.02744329456444517,
+     "repos": 129,
+     "top_repo_share": 0.07613988490482515,
+     "raw_wilson": [
+      0.019661838873936723,
+      0.025107482004160714
+     ],
+     "raw_ci": [
+      0.012584715234445777,
+      0.034374507160957864
+     ],
+     "ratio_ci": [
+      0.7932539730065788,
+      1.4267737190574799
+     ],
+     "adjusted_ci": [
+      0.019876378191089363,
+      0.035750333434331705
+     ],
+     "design_effect": 19.061122424913236,
+     "leaderboard_eligible": true
+    },
+    "devin": {
+     "n": 7460,
+     "rework": 102,
+     "raw_rate": 0.013672922252010724,
+     "expected": 165.7483890253292,
+     "oe_fixed": 0.6153905965530237,
+     "ratio": 0.6620313522029004,
+     "adjusted_rate": 0.016588363851326088,
+     "repos": 33,
+     "top_repo_share": 0.3131367292225201,
+     "raw_wilson": [
+      0.011276799968030417,
+      0.01656964612375643
+     ],
+     "raw_ci": [
+      0.010323489910339404,
+      0.01951794368886147
+     ],
+     "ratio_ci": [
+      0.5447084527253989,
+      0.8802151372114123
+     ],
+     "adjusted_ci": [
+      0.0136486315589665,
+      0.02205534362522575
+     ],
+     "design_effect": 2.628710536631591,
+     "leaderboard_eligible": true
+    },
+    "github-copilot": {
+     "n": 18089,
+     "rework": 457,
+     "raw_rate": 0.025263972580021006,
+     "expected": 448.94785496629095,
+     "oe_fixed": 1.0179355908367436,
+     "ratio": 0.9981697125729809,
+     "adjusted_rate": 0.025010903671612614,
+     "repos": 133,
+     "top_repo_share": 0.28448228204986453,
+     "raw_wilson": [
+      0.023075953816709155,
+      0.02765358255322485
+     ],
+     "raw_ci": [
+      0.019964390854760882,
+      0.03214242830913788
+     ],
+     "ratio_ci": [
+      0.8329253882961944,
+      1.2071505076858704
+     ],
+     "adjusted_ci": [
+      0.020870415511423875,
+      0.030247286292672492
+     ],
+     "design_effect": 8.009361186962995,
+     "leaderboard_eligible": true
+    },
+    "jules": {
+     "n": 2636,
+     "rework": 22,
+     "raw_rate": 0.00834597875569044,
+     "expected": 41.77725966976247,
+     "oe_fixed": 0.5266022753503661,
+     "ratio": 0.7244886180451946,
+     "adjusted_rate": 0.018153340868658403,
+     "repos": 14,
+     "top_repo_share": 0.3095599393019727,
+     "raw_wilson": [
+      0.005518059380944431,
+      0.012604793664202647
+     ],
+     "raw_ci": [
+      0.0,
+      0.017716977796029182
+     ],
+     "ratio_ci": [
+      0.23035286069618993,
+      1.3422616500785896
+     ],
+     "adjusted_ci": [
+      0.005771897440668505,
+      0.03363273440312972
+     ],
+     "design_effect": 8.657960338265669,
+     "leaderboard_eligible": false
+    },
+    "multiple": {
+     "n": 3664,
+     "rework": 110,
+     "raw_rate": 0.030021834061135372,
+     "expected": 79.3884995742476,
+     "oe_fixed": 1.3855911194936135,
+     "ratio": 1.172355742027558,
+     "adjusted_rate": 0.02937544203493285,
+     "repos": 145,
+     "top_repo_share": 0.09770742358078603,
+     "raw_wilson": [
+      0.024969581288900696,
+      0.03605853602036406
+     ],
+     "raw_ci": [
+      0.021174283516291987,
+      0.04092989580724886
+     ],
+     "ratio_ci": [
+      1.0452302287519772,
+      1.3116801820050379
+     ],
+     "adjusted_ci": [
+      0.026190087954669275,
+      0.03286646175180624
+     ],
+     "design_effect": 3.667240715619194,
+     "leaderboard_eligible": false
+    },
+    "unmarked": {
+     "n": 174404,
+     "rework": 4370,
+     "raw_rate": 0.025056764753101993,
+     "expected": 4363.6074645690605,
+     "oe_fixed": 1.00146496573829,
+     "ratio": 1.0,
+     "adjusted_rate": 0.025056764753101993,
+     "repos": 196,
+     "top_repo_share": 0.03443154973509782,
+     "raw_wilson": [
+      0.024333622196417472,
+      0.025800829246152533
+     ],
+     "raw_ci": [
+      0.021436122011523524,
+      0.028201414084312555
+     ],
+     "ratio_ci": [
+      1.0,
+      1.0
+     ],
+     "adjusted_ci": [
+      0.025056764753101993,
+      0.025056764753101993
+     ],
+     "design_effect": 23.326439410842514,
+     "leaderboard_eligible": true
+    }
+   },
+   "overlap_chain_groups": [
+    [
+     "devin",
+     "codex",
+     "github-copilot",
+     "claude-code",
+     "cursor"
+    ]
+   ],
+   "pairwise": {
+    "claude-code/codex": {
+     "ci": [
+      1.1583007207862666,
+      1.5446636285991637
+     ],
+     "separated": true
+    },
+    "claude-code/cursor": {
+     "ci": [
+      0.751304747861342,
+      1.3401062231946728
+     ],
+     "separated": false
+    },
+    "claude-code/devin": {
+     "ci": [
+      1.2294372804315532,
+      2.0190203826704054
+     ],
+     "separated": true
+    },
+    "claude-code/github-copilot": {
+     "ci": [
+      0.8999955978647508,
+      1.3384610747984373
+     ],
+     "separated": false
+    },
+    "codex/cursor": {
+     "ci": [
+      0.5719903155466963,
+      1.0803121946828655
+     ],
+     "separated": false
+    },
+    "codex/devin": {
+     "ci": [
+      0.9050637202983126,
+      1.5539972279597698
+     ],
+     "separated": false
+    },
+    "codex/github-copilot": {
+     "ci": [
+      0.6569143424629462,
+      1.0315709915428615
+     ],
+     "separated": false
+    },
+    "cursor/devin": {
+     "ci": [
+      1.0594874092587467,
+      2.1281081951280343
+     ],
+     "separated": true
+    },
+    "cursor/github-copilot": {
+     "ci": [
+      0.7388972099479163,
+      1.499744852648118
+     ],
+     "separated": false
+    },
+    "devin/github-copilot": {
+     "ci": [
+      0.5001709418000011,
+      0.945517403839648
+     ],
+     "separated": true
+    }
+   },
+   "tied_with": {
+    "claude-code": [
+     "cursor",
+     "github-copilot"
+    ],
+    "codex": [
+     "cursor",
+     "devin",
+     "github-copilot"
+    ],
+    "cursor": [
+     "claude-code",
+     "codex",
+     "github-copilot"
+    ],
+    "devin": [
+     "codex"
+    ],
+    "github-copilot": [
+     "claude-code",
+     "codex",
+     "cursor"
+    ]
+   }
+  }
+ },
+ "sensitivity_30": {
+  "repo": {
+   "claude-code": {
+    "ratio": 1.1162042842093023,
+    "oe_fixed": 1.1053825093992515
+   },
+   "codex": {
+    "ratio": 0.8220026428107301,
+    "oe_fixed": 0.7618038311020948
+   },
+   "cursor": {
+    "ratio": 1.0890069409121366,
+    "oe_fixed": 1.1385825372037872
+   },
+   "devin": {
+    "ratio": 0.7076231089204559,
+    "oe_fixed": 0.6636058042056486
+   },
+   "github-copilot": {
+    "ratio": 1.0570402831596484,
+    "oe_fixed": 1.0891184446965256
+   },
+   "jules": {
+    "ratio": 1.0442573832955815,
+    "oe_fixed": 0.7120141315744154
+   },
+   "multiple": {
+    "ratio": 1.2616867438703572,
+    "oe_fixed": 1.721225315009342
+   }
+  },
+  "repo_size": {
+   "claude-code": {
+    "ratio": 1.0662627722878857,
+    "oe_fixed": 1.0583861396003422
+   },
+   "codex": {
+    "ratio": 0.797107560872753,
+    "oe_fixed": 0.7287345567243717
+   },
+   "cursor": {
+    "ratio": 1.086367913365245,
+    "oe_fixed": 1.1226980389000571
+   },
+   "devin": {
+    "ratio": 0.682611395017665,
+    "oe_fixed": 0.6400406496028139
+   },
+   "github-copilot": {
+    "ratio": 1.0018893757952556,
+    "oe_fixed": 1.0307702937440855
+   },
+   "jules": {
+    "ratio": 1.0241002014078862,
+    "oe_fixed": 0.7379251281294662
+   },
+   "multiple": {
+    "ratio": 1.1692319729176792,
+    "oe_fixed": 1.4112946681030247
+   }
+  },
+  "repo_size_tests": {
+   "claude-code": {
+    "ratio": 1.0607511575231463,
+    "oe_fixed": 1.0479984997519365
+   },
+   "codex": {
+    "ratio": 0.7866314528027106,
+    "oe_fixed": 0.7162270280211163
+   },
+   "cursor": {
+    "ratio": 1.0682031211509184,
+    "oe_fixed": 1.0919067598060956
+   },
+   "devin": {
+    "ratio": 0.7301148141281263,
+    "oe_fixed": 0.6904242471047908
+   },
+   "github-copilot": {
+    "ratio": 0.9767148711710598,
+    "oe_fixed": 1.0059826892037644
+   },
+   "jules": {
+    "ratio": 1.0552409235125744,
+    "oe_fixed": 0.7416886110845756
+   },
+   "multiple": {
+    "ratio": 1.1485343930868013,
+    "oe_fixed": 1.3714026848434069
+   }
+  },
+  "repo_size_hot": {
+   "claude-code": {
+    "ratio": 1.0539335852771703,
+    "oe_fixed": 1.0442913828114064
+   },
+   "codex": {
+    "ratio": 0.787303760067768,
+    "oe_fixed": 0.7209749771467413
+   },
+   "cursor": {
+    "ratio": 1.076506600385625,
+    "oe_fixed": 1.1146404787777024
+   },
+   "devin": {
+    "ratio": 0.6507746911627247,
+    "oe_fixed": 0.6044961621319491
+   },
+   "github-copilot": {
+    "ratio": 0.9925156451646485,
+    "oe_fixed": 1.018446252041598
+   },
+   "jules": {
+    "ratio": 0.981848285510565,
+    "oe_fixed": 0.700453109997509
+   },
+   "multiple": {
+    "ratio": 1.171275446230354,
+    "oe_fixed": 1.4178932149386487
+   }
+  }
+ },
+ "monthly_30": {
+  "2026-04": {
+   "claude-code": {
+    "n": 13700,
+    "rework": 342,
+    "raw_rate": 0.024963503649635038,
+    "oe_fixed": 1.1651452095188128,
+    "share": 0.20582005017802682
+   },
+   "codex": {
+    "n": 2144,
+    "rework": 25,
+    "raw_rate": 0.01166044776119403,
+    "oe_fixed": 0.667963632400438,
+    "share": 0.03221008668479486
+   },
+   "cursor": {
+    "n": 810,
+    "rework": 7,
+    "raw_rate": 0.008641975308641974,
+    "oe_fixed": 0.6177446542458159,
+    "share": 0.01216892267475925
+   },
+   "devin": {
+    "n": 2457,
+    "rework": 38,
+    "raw_rate": 0.015466015466015465,
+    "oe_fixed": 0.7712441010401225,
+    "share": 0.03691239878010306
+   },
+   "github-copilot": {
+    "n": 4369,
+    "rework": 134,
+    "raw_rate": 0.030670634012359806,
+    "oe_fixed": 1.380764972391404,
+    "share": 0.06563706563706563
+   },
+   "jules": {
+    "n": 351,
+    "rework": 9,
+    "raw_rate": 0.02564102564102564,
+    "oe_fixed": 2.6900255628398444,
+    "share": 0.005273199825729009
+   },
+   "multiple": {
+    "n": 849,
+    "rework": 32,
+    "raw_rate": 0.03769140164899882,
+    "oe_fixed": 2.01788498010497,
+    "share": 0.012754833766506919
+   },
+   "unmarked": {
+    "n": 41883,
+    "rework": 785,
+    "raw_rate": 0.018742687964090444,
+    "oe_fixed": 0.9541935775993812,
+    "share": 0.6292234424530144
+   }
+  },
+  "2026-05": {
+   "claude-code": {
+    "n": 13337,
+    "rework": 318,
+    "raw_rate": 0.02384344305316038,
+    "oe_fixed": 1.0385776979655221,
+    "share": 0.1828664664829364
+   },
+   "codex": {
+    "n": 4719,
+    "rework": 56,
+    "raw_rate": 0.01186692095783005,
+    "oe_fixed": 0.6141343260584082,
+    "share": 0.06470322076426309
+   },
+   "cursor": {
+    "n": 3143,
+    "rework": 97,
+    "raw_rate": 0.030862233534839325,
+    "oe_fixed": 1.889915838620903,
+    "share": 0.043094346866301945
+   },
+   "devin": {
+    "n": 2497,
+    "rework": 30,
+    "raw_rate": 0.012014417300760914,
+    "oe_fixed": 0.5483035187369375,
+    "share": 0.03423690236244224
+   },
+   "github-copilot": {
+    "n": 4698,
+    "rework": 100,
+    "raw_rate": 0.021285653469561516,
+    "oe_fixed": 0.9215503905170622,
+    "share": 0.06441528526181564
+   },
+   "jules": {
+    "n": 675,
+    "rework": 5,
+    "raw_rate": 0.007407407407407408,
+    "oe_fixed": 0.7711164189673949,
+    "share": 0.009255069721525235
+   },
+   "multiple": {
+    "n": 768,
+    "rework": 21,
+    "raw_rate": 0.02734375,
+    "oe_fixed": 1.3799014480832206,
+    "share": 0.010530212660935378
+   },
+   "unmarked": {
+    "n": 43096,
+    "rework": 927,
+    "raw_rate": 0.02151011694820865,
+    "oe_fixed": 1.0079352242521709,
+    "share": 0.59089849587978
+   }
+  },
+  "2026-06": {
+   "claude-code": {
+    "n": 16107,
+    "rework": 341,
+    "raw_rate": 0.021170919476004222,
+    "oe_fixed": 1.0675881832549496,
+    "share": 0.22096468845172443
+   },
+   "codex": {
+    "n": 4628,
+    "rework": 75,
+    "raw_rate": 0.016205704407951597,
+    "oe_fixed": 0.6122469063518292,
+    "share": 0.06348945043487804
+   },
+   "cursor": {
+    "n": 2540,
+    "rework": 51,
+    "raw_rate": 0.020078740157480315,
+    "oe_fixed": 1.3014241619737128,
+    "share": 0.03484511756797542
+   },
+   "devin": {
+    "n": 1642,
+    "rework": 19,
+    "raw_rate": 0.011571254567600487,
+    "oe_fixed": 0.672380738310628,
+    "share": 0.02252585946717151
+   },
+   "github-copilot": {
+    "n": 4441,
+    "rework": 80,
+    "raw_rate": 0.018013960819635216,
+    "oe_fixed": 0.8345324303161898,
+    "share": 0.06092408154306253
+   },
+   "jules": {
+    "n": 770,
+    "rework": 7,
+    "raw_rate": 0.00909090909090909,
+    "oe_fixed": 0.7479288431135772,
+    "share": 0.010563283672181524
+   },
+   "multiple": {
+    "n": 786,
+    "rework": 14,
+    "raw_rate": 0.017811704834605598,
+    "oe_fixed": 0.9444091049470351,
+    "share": 0.010782780475759321
+   },
+   "unmarked": {
+    "n": 41980,
+    "rework": 841,
+    "raw_rate": 0.020033349213911388,
+    "oe_fixed": 0.9133537655449043,
+    "share": 0.5759047383872472
+   }
+  },
+  "2026-07": {
+   "claude-code": {
+    "n": 19022,
+    "rework": 446,
+    "raw_rate": 0.023446535590369046,
+    "oe_fixed": 0.9954230485782288,
+    "share": 0.22410461828463712
+   },
+   "codex": {
+    "n": 6064,
+    "rework": 137,
+    "raw_rate": 0.02259234828496042,
+    "oe_fixed": 0.9075564882229561,
+    "share": 0.07144203581526862
+   },
+   "cursor": {
+    "n": 4802,
+    "rework": 74,
+    "raw_rate": 0.015410245730945439,
+    "oe_fixed": 0.724577340860778,
+    "share": 0.056573986804901034
+   },
+   "devin": {
+    "n": 864,
+    "rework": 8,
+    "raw_rate": 0.009259259259259259,
+    "oe_fixed": 0.4942845053796361,
+    "share": 0.010179076343072573
+   },
+   "github-copilot": {
+    "n": 4581,
+    "rework": 105,
+    "raw_rate": 0.022920759659463,
+    "oe_fixed": 0.999337421278618,
+    "share": 0.053970311027332706
+   },
+   "jules": {
+    "n": 840,
+    "rework": 1,
+    "raw_rate": 0.0011904761904761906,
+    "oe_fixed": 0.0941234468771355,
+    "share": 0.009896324222431668
+   },
+   "multiple": {
+    "n": 1261,
+    "rework": 34,
+    "raw_rate": 0.02696272799365583,
+    "oe_fixed": 1.3247745937337525,
+    "share": 0.01485626767200754
+   },
+   "unmarked": {
+    "n": 47446,
+    "rework": 1223,
+    "raw_rate": 0.025776672427601906,
+    "oe_fixed": 1.1059664508450815,
+    "share": 0.5589773798303487
+   }
+  }
+ },
+ "thresholds": {
+  "pooled_agent_rate": 0.021210271436129084,
+  "median_design_effect": 8.254029760683384,
+  "table": [
+   {
+    "n": 20,
+    "expected_rework": 0.42420542872258166,
+    "half_width_binomial": 0.06314673611933741,
+    "half_width_clustered": 0.18141948225864354
+   },
+   {
+    "n": 100,
+    "expected_rework": 2.1210271436129084,
+    "half_width_binomial": 0.028240078904015947,
+    "half_width_clustered": 0.0811332589546288
+   },
+   {
+    "n": 250,
+    "expected_rework": 5.302567859032271,
+    "half_width_binomial": 0.01786059412791239,
+    "half_width_clustered": 0.05131317845777576
+   },
+   {
+    "n": 500,
+    "expected_rework": 10.605135718064542,
+    "half_width_binomial": 0.012629347223867483,
+    "half_width_clustered": 0.03628389645172871
+   },
+   {
+    "n": 1000,
+    "expected_rework": 21.210271436129084,
+    "half_width_binomial": 0.008930297063956195,
+    "half_width_clustered": 0.02565658922888788
+   },
+   {
+    "n": 2000,
+    "expected_rework": 42.42054287225817,
+    "half_width_binomial": 0.006314673611933741,
+    "half_width_clustered": 0.018141948225864356
+   },
+   {
+    "n": 5000,
+    "expected_rework": 106.05135718064541,
+    "half_width_binomial": 0.003993750258854568,
+    "half_width_clustered": 0.011473975517316442
+   },
+   {
+    "n": 10000,
+    "expected_rework": 212.10271436129082,
+    "half_width_binomial": 0.002824007890401595,
+    "half_width_clustered": 0.00811332589546288
+   }
+  ]
+ },
+ "inputs": {
+  "snapshot": "hok-3612-315f4f0c922f",
+  "export_sha256": "9d03e818a7c6822baa26e6ac5b45bb2a315174dc0d5a036c4d10f6fdd4fd5a27",
+  "window": [
+   "2026-04-01",
+   "2026-08-01"
+  ],
+  "label_definition": "cr-0.2.0",
+  "repos": 200
+ }
+}
