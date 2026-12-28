@@ -16,8 +16,8 @@ from pathlib import Path
 
 def get(bucket: str, key: str, target: Path) -> None:
     """Download one object with the off-server runner's AWS credentials."""
-    subprocess.run(
-        [  # noqa: S603 - validated object keys are passed without a shell
+    subprocess.run(  # noqa: S603 - validated object keys are passed without a shell
+        [
             shutil.which("aws") or "/usr/bin/aws",
             "s3api",
             "get-object",
@@ -41,7 +41,8 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if not re.fullmatch(
-        r"reports/hok-3725-[0-9a-f]{20}/(?:full|canary-[1-9]\d*)/manifest.json", args.manifest
+        r"reports/hok-3725-[0-9a-f]{20}/[0-9a-f]{40}/(?:full|canary-[1-9]\d*)/manifest.json",
+        args.manifest,
     ):
         parser.error("invalid batch manifest key")
     prefix = args.manifest.removesuffix("/manifest.json")
@@ -52,8 +53,8 @@ def main() -> None:
         manifest = directory / "manifest.json"
         get(args.bucket, args.manifest, manifest)
         batch = json.loads(manifest.read_text())
-        if batch["snapshot"] != prefix.split("/")[1]:
-            raise ValueError("Report manifest belongs to a different snapshot")
+        if [batch["snapshot"], batch["sdk_commit"]] != prefix.split("/")[1:3]:
+            raise ValueError("Report manifest belongs to a different snapshot or SDK")
         repos = []
         for entry in batch["reports"]:
             repo = entry["repo"]

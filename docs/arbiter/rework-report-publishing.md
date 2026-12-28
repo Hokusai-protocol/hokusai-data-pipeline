@@ -7,35 +7,37 @@ call GitHub or a model. The hosted reports include no training or holdout assign
 
 ## Scan-server staging
 
-Use the existing scan user and installed SDK. The default invocation enumerates only
-input file names and prints counts. Bulk generation requires the first comparison
-receipt, since report generation shares the server and disk with that evaluation.
-Use a private work directory with room for the reports.
+Run as the `scan` user. Without `--publish`, the script checks the inputs and prints counts.
+
+Agent names depend on the SDK's attribution rule. The scan service stays on its own pinned SDK,
+because changing that pin replaces the server. Install the SDK that builds reports beside it, in
+its own folder, and name the rule it must use. The script refuses an SDK with another rule or
+with local edits.
 
 ```sh
-snapshot=/data/rework-training/snapshots/hok-3725-a151c0a55200708af137
-python3 scripts/arbiter/rework_stage_reports.py --snapshot "$snapshot"
+sdk=/data/scan/report-sdk
+commit=c7f2a37665173b25bc729a5882a56f43b8070a8f   # attribution protocol 2.0.0 (HOK-3784)
+git init -q "$sdk" && cd "$sdk"
+git fetch -q --depth 1 https://github.com/Hokusai-protocol/hokusai-sdk "$commit"
+git checkout -qf "$commit"
+pnpm install --frozen-lockfile --silent
+pnpm --filter @hokusai/core build && pnpm --filter @hokusai/scan build
 
-# Set staging_bucket to the infrastructure output rework_report_staging_bucket.
-# Run after the comparison receipt exists. Keep --limit 8 for the canary, then
-# repeat without it for the complete batch.
-nice -n 10 ionice -c 2 -n 7 python3 scripts/arbiter/rework_stage_reports.py \
-  --snapshot "$snapshot" --sdk-cli /opt/hokusai-sdk/packages/scan/dist/cli.js \
-  --work-dir /data/scan/report-staging --bucket "$staging_bucket" \
-  --comparison-result /data/rework-training/runs/first-/comparison/result.json \
-  --limit 8 --publish
+# staging_bucket is the infrastructure output rework_report_staging_bucket.
+# Keep --limit 8 for the canary, then repeat without it for the complete batch.
+snapshot=/data/rework-training/snapshots/hok-3725-a151c0a55200708af137
+nice -n 10 python3 rework_stage_reports.py --snapshot "$snapshot" --sdk-dir "$sdk" \
+  --attribution-version 2.0.0 --work-dir /data/scan/report-staging \
+  --bucket "$staging_bucket" --jobs 3 --limit 8 --publish
 ```
 
-For a deferred canary, install the matching `deploy/rework-report-canary.*` units
-and the staging script at `/data/scan/report-publishing/rework_stage_reports.py`.
-Set `REWORK_REPORT_SNAPSHOT` and `REWORK_REPORT_STAGING_BUCKET` in
-`/etc/default/rework-report-canary`. Enable the timer. The service waits for the
-comparison receipt and idle training services, then stages eight reports once.
+Building doesn't wait for retraining. Training runs on Tinker, and the server is nearly idle.
 
-The runner uses one SDK build at a time and resumes from matching report receipts.
-It skips reports under 300 PRs and those over the hosted 40 MiB limit. It uploads
-a private manifest last with report hashes and any skipped repos. The scan role
-can write objects under `reports/` and does not hold site credentials.
+A rerun continues where the last one stopped. Reports are kept in a folder named for the SDK
+commit, so a new SDK rebuilds all of them. The script skips reports under 300 PRs and those over
+the hosted 40 MiB limit. It uploads a private manifest last, with report hashes, the SDK commit
+and any skipped repos. A failed build leaves an `.error.log` next to the reports. The scan role
+can only write objects under `reports/`, and holds no site credentials.
 
 ## Off-server ingestion
 
