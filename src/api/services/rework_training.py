@@ -61,7 +61,7 @@ logger = logging.getLogger(__name__)
 # What the admin agreed to. It must equal TRAINING_TERMS_VERSION in the website's
 # packages/web/src/lib/rework-check/training-terms.ts. An older grant stays in force
 # on the terms it was given; only new ones must name the current version.
-CURRENT_TERMS_VERSION = "2026-12-28"
+CURRENT_TERMS_VERSION = "2026-12-28.2"
 ENABLED_VARIABLE = "REWORK_TRAINING_ENABLED"
 BUCKET_VARIABLE = "REWORK_TRAINING_BUCKET"
 OBJECT_SCHEMA = "rework-contribution/v1"
