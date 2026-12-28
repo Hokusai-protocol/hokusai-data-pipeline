@@ -10,6 +10,29 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.main import app
+from src.middleware.auth import ValidationResult
+
+
+@pytest.fixture(autouse=True)
+def stub_auth_service():
+    """Accept any API key and debit without calling the auth service."""
+    validation = ValidationResult(
+        is_valid=True,
+        user_id="test_user",
+        key_id="test_key",
+        scopes=["mlflow:read", "mlflow:write"],
+    )
+    with (
+        patch(
+            "src.middleware.auth.APIKeyAuthMiddleware.validate_with_auth_service",
+            new=AsyncMock(return_value=validation),
+        ),
+        patch(
+            "src.middleware.auth.APIKeyAuthMiddleware._debit_usage",
+            new=AsyncMock(return_value="accepted"),
+        ),
+    ):
+        yield
 
 
 class TestHealthEndpointsUnit:
@@ -410,8 +433,6 @@ class TestModelEndpointsUnit:
 
     def test_transition_model_stage_success(self, client, mock_auth, mock_mlflow):
         """Test model stage transition successfully."""
-        from src.middleware.auth import ValidationResult
-
         transition_data = {"stage": "Production", "archive_existing": True}
 
         with (

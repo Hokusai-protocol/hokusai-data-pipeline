@@ -23,6 +23,16 @@ from src.evaluation.tags import (  # noqa: E402
 from src.middleware.auth import APIKeyAuthMiddleware, ValidationResult  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def stub_usage_debit():
+    """Accept usage debits without calling the auth service."""
+    with patch(
+        "src.middleware.auth.APIKeyAuthMiddleware._debit_usage",
+        new=AsyncMock(return_value="accepted"),
+    ):
+        yield
+
+
 @pytest.fixture
 def app() -> FastAPI:
     """Build a test app with auth middleware and both model route mounts."""
