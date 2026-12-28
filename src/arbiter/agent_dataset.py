@@ -35,9 +35,11 @@ PR_COLUMNS = [
     "merged_date",
     "language",
     "agent",
+    "agents",
     "model",
     "signals",
     "attribution_confidence",
+    "unknown_reason",
     "author_is_bot",
     "dependency_bot",
     "lines_touched",
@@ -69,10 +71,13 @@ def load_rows(export: Path) -> pd.DataFrame:
                 "repo": r["repo"],
                 "pr": r["pr_number"],
                 "merged_at": r["merged_at"],
+                "attribution_version": a.get("version") or "",
                 "agent": a.get("agent") or "",
+                "agents": ";".join(a.get("agents") or []),
                 "model": a.get("model") or "",
                 "signals": ";".join(sorted(a.get("signals") or [])),
                 "attribution_confidence": a.get("confidence") or "",
+                "unknown_reason": a.get("unknownReason") or "",
                 "bot": bool(r["bot"]),
                 "dependency_bot": bool(r["dependency_bot"]),
             }
@@ -99,9 +104,11 @@ def build_prs(
             "merged_date": merged.dt.strftime("%Y-%m-%d"),
             "language": df["repo"].map(languages).fillna(""),
             "agent": df["agent"],
+            "agents": df["agents"],
             "model": df["model"],
             "signals": df["signals"],
             "attribution_confidence": df["attribution_confidence"],
+            "unknown_reason": df["unknown_reason"],
             "author_is_bot": df["bot"],
             "dependency_bot": df["dependency_bot"],
             "lines_touched": df["loc_touched"].astype("Int64"),
@@ -127,6 +134,8 @@ def build_prs(
 def build_agent_month(prs: pd.DataFrame, result: dict) -> pd.DataFrame:
     """Return counts per agent and month, with rates suppressed below the cell threshold."""
     e = prs[prs["eligible_30"] == "true"].copy()
+    # In no group: the only mark is one an editor may have added by itself.
+    e = e[e["unknown_reason"] != ar.UNRELIABLE]
     e["agent"] = e["agent"].replace("", "unmarked")
     e["month"] = e["merged_date"].str[:7]
     e["rw"] = e["rework_30"] == "true"
@@ -218,10 +227,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     ap.add_argument("--snapshot", required=True)
     ap.add_argument("--release", required=True, help="release id, e.g. 2026-12")
     ap.add_argument("--languages-as-of", required=True)
+    ap.add_argument("--attribution-version", required=True, help="protocol of the export")
+    ap.add_argument("--replaces", help="release id this one corrects")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args(argv)
 
     result = json.loads(args.method_result.read_text())
+    if ar.sha256(args.export) != result["inputs"]["export_sha256"]:
+        raise SystemExit("The method result was computed from a different export")
     window = tuple(result["inputs"]["window"])
     languages = dict(
         line.rstrip("\n").split("\t", 1)
@@ -229,6 +242,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         if "\t" in line
     )
     rows = load_rows(args.export)
+    if set(rows["attribution_version"]) != {args.attribution_version}:
+        raise SystemExit("The export was attributed under a different protocol version")
     shapes = ar.load_shapes(args.corpus, rows["repo"].unique())
     prs = build_prs(rows, shapes, languages, window)
     am = build_agent_month(prs, result)
@@ -240,6 +255,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             "release": args.release,
             "snapshot": args.snapshot,
             "method_version": result["method_version"],
+            "attribution_version": args.attribution_version,
+            **({"replaces": args.replaces} if args.replaces else {}),
             "label_definition": "cr-0.2.0",
             "window": {"merged_from": window[0], "merged_until": window[1]},
             "labels_as_of": "2026-10-01",

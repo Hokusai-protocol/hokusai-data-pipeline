@@ -19,6 +19,8 @@ def _export_row(
     rework=False,
     resolved=True,
     merged="2026-05-02T10:00:00Z",
+    agents=None,
+    reason=None,
 ):
     status = "resolved" if resolved else "unresolved"
     return {
@@ -32,8 +34,10 @@ def _export_row(
         "bot": bot,
         "has_text": {"title": True, "body": True, "diff": True},
         "attribution": {
-            "version": "1.0.0",
+            "version": "2.0.0",
             "agent": agent,
+            "agents": agents or ([agent] if agent else []),
+            "unknownReason": None if agent else (reason or "no_named_signal"),
             "model": None,
             "signals": ["branch_prefix"] if agent else [],
             "modelSignals": [],
@@ -123,3 +127,22 @@ def test_release_is_byte_reproducible(tmp_path):
     assert m1["files"] == m2["files"]
     text = gzip.decompress((tmp_path / "a" / "prs.csv.gz").read_bytes()).decode()
     assert text.splitlines()[0] == ",".join(ds.PR_COLUMNS)
+
+
+def test_several_agents_are_listed_and_an_editor_mark_joins_no_group(tmp_path):
+    prs = _build(
+        tmp_path,
+        [
+            _export_row("o/r", 1, agent="multiple", agents=["claude-code", "cursor"]),
+            _export_row("o/r", 2, reason="unreliable_marker"),
+            _export_row("o/r", 3),
+        ],
+    )
+    by_pr = prs.set_index("pr_number")
+    assert by_pr.loc[1, "agents"] == "claude-code;cursor"
+    assert by_pr.loc[2, "unknown_reason"] == "unreliable_marker"
+    assert by_pr.loc[2, "eligible_30"] == "true"
+    stats = {"multiple": {"ratio": 1.2, "ratio_ci": [1.0, 1.3], "leaderboard_eligible": False}}
+    am = ds.build_agent_month(prs, {"horizons": {"30": {"agents": stats}}})
+    totals = am[am["month"] == "all"].set_index("agent")["eligible_prs"].to_dict()
+    assert totals == {"multiple": 1, "unmarked": 1}
