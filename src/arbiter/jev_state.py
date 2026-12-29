@@ -117,6 +117,10 @@ def body_at(evidence: Mapping[str, Any], as_of: str) -> str | None:
     """Return the body at ``as_of``, from edit history, or None when that version is gone."""
     edits = evidence.get("body_edits") or []
     if not edits:
+        # GitHub hides a private repo's edits from an App, but says when the last one was.
+        last = evidence.get("last_edited_at")
+        if last is not None and _ms(last) > _ms(as_of):
+            return None
         return evidence.get("body") or ""
     seen = [e for e in _by_time(edits) if _ms(e["at"]) <= _ms(as_of)]
     return seen[-1]["body"] if seen else None
