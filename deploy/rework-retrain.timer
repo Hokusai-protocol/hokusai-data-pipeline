@@ -1,0 +1,9 @@
+[Unit]
+Description=Check whether Rework Risk is due for retraining
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

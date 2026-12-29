@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: ANN201, D103, D400, D415, F841, T201
 """Test script with the fix for LSCOR model registration issue."""
 
 import os
@@ -15,9 +16,9 @@ def test_with_hokusai_api_key():
     print("\n=== TEST: Registry with HOKUSAI_API_KEY ===")
 
     # Set BOTH environment variables
-    os.environ["HOKUSAI_API_KEY"] = "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
+    os.environ["HOKUSAI_API_KEY"] = "hk_live_REDACTED"
     os.environ["MLFLOW_TRACKING_URI"] = "https://registry.hokus.ai/api/mlflow"
-    os.environ["MLFLOW_TRACKING_TOKEN"] = "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
+    os.environ["MLFLOW_TRACKING_TOKEN"] = "hk_live_REDACTED"
 
     try:
         from hokusai.core import ModelRegistry
@@ -51,7 +52,7 @@ def test_alternative_initialization():
         from hokusai.core import ModelRegistry
 
         # Initialize with explicit api_key
-        api_key = "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
+        api_key = "hk_live_REDACTED"
         registry = ModelRegistry(api_key=api_key)
         print("✅ Successfully initialized ModelRegistry with api_key parameter!")
 
@@ -94,14 +95,14 @@ import mlflow
 from hokusai.core import ModelRegistry
 
 # Solution 1: Set environment variable
-os.environ["HOKUSAI_API_KEY"] = "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
+os.environ["HOKUSAI_API_KEY"] = "hk_live_REDACTED"
 os.environ["MLFLOW_TRACKING_URI"] = "https://registry.hokus.ai/api/mlflow"
 
 # Initialize registry
 registry = ModelRegistry()
 
 # OR Solution 2: Pass api_key directly
-registry = ModelRegistry(api_key="hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN")
+registry = ModelRegistry(api_key="hk_live_REDACTED")
 
 # Then register the model
 with mlflow.start_run() as run:

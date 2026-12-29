@@ -1,0 +1,9 @@
+[Unit]
+Description=Publish mature Rework Risk training data monthly
+
+[Timer]
+OnCalendar=*-*-03 06:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,17 @@
+[Unit]
+Description=Publish aggregate Rework Risk training status
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+User=scan
+UMask=0077
+Environment=AWS_DEFAULT_REGION=us-east-1
+WorkingDirectory=/data/rework-training/code/recurring
+ExecStart=/data/rework-training/venv/bin/python -m scripts.arbiter.rework_retrain_notify --root /data/rework-training
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/data/rework-training
+PrivateTmp=yes

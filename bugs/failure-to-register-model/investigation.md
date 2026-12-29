@@ -21,7 +21,7 @@
 
 **Verified step-by-step reproduction**:
 1. Install hokusai-ml-platform package from GitHub
-2. Set environment variable: `HOKUSAI_API_KEY=hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN`
+2. Set environment variable: `HOKUSAI_API_KEY=hk_live_REDACTED`
 3. Configure MLflow tracking URI: `https://registry.hokus.ai/api/mlflow`
 4. Attempt to register model using ModelRegistry class
 5. Observe authentication failures and 404 responses

@@ -34,7 +34,7 @@ Implemented scope-based authorization in the API middleware to check if API keys
 ## Validation Against Original Bug
 
 ### Original Issue
-- **Problem**: API key `hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN` could read but not write
+- **Problem**: API key `hk_live_REDACTED` could read but not write
 - **Error**: 403 Forbidden on model registration attempts
 - **Root Cause**: No authorization checks for write operations
 

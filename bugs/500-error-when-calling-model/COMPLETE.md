@@ -63,7 +63,7 @@ aws ecs describe-task-definition --task-definition hokusai-api-development:151
 ### Validation Test
 ```bash
 curl -X POST https://api.hokus.ai/api/v1/models/21/predict \
-  -H "X-API-Key: hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN" \
+  -H "X-API-Key: hk_live_REDACTED" \
   -H "Content-Type: application/json" \
   --data '{"inputs":{"company_size":1000,"industry":"Technology","engagement_score":75,"website_visits":10,"email_opens":5,"content_downloads":3,"demo_requested":true,"budget_confirmed":false,"decision_timeline":"Q2 2025","title":"VP of Sales"}}'
 ```

@@ -10,7 +10,7 @@
 ## Reproduction Steps
 
 **Environment Required**:
-- API Key: `hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN`
+- API Key: `hk_live_REDACTED`
 - Python 3.11+ with hokusai-ml-platform package
 - Access to registry.hokus.ai endpoints
 

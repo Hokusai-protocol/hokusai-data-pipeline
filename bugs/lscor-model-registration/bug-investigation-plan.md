@@ -14,7 +14,7 @@
 - Python 3.11.8
 - hokusai-ml-platform: Latest from GitHub (commit b1698a58)
 - MLflow 2.9.0
-- API Key: hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN
+- API Key: hk_live_REDACTED
 
 ## Impact Analysis
 
@@ -123,10 +123,10 @@ except Exception as e:
 ```python
 # Test 3: API key authentication
 import os
-os.environ["HOKUSAI_API_KEY"] = "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
-os.environ["MLFLOW_TRACKING_TOKEN"] = "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
+os.environ["HOKUSAI_API_KEY"] = "hk_live_REDACTED"
+os.environ["MLFLOW_TRACKING_TOKEN"] = "hk_live_REDACTED"
 
-registry = ModelRegistry(api_key="hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN")
+registry = ModelRegistry(api_key="hk_live_REDACTED")
 
 # Test MLflow connectivity
 import mlflow
@@ -203,7 +203,7 @@ aws logs tail /ecs/hokusai-mlflow-development --follow --filter "ERROR"
 aws logs tail /ecs/hokusai-api-development --follow --filter "403"
 
 # Test endpoint accessibility
-curl -H "Authorization: Bearer hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN" \
+curl -H "Authorization: Bearer hk_live_REDACTED" \
      https://registry.hokus.ai/mlflow/api/2.0/mlflow/experiments/search
 
 # Check service discovery resolution

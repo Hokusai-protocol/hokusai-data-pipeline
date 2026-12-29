@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+root=/data/rework-training
+cd "$root/code/recurring"
+[[ $# = 6 && $1 = --snapshot && $3 = --run-dir && $5 = --tier && $6 = free ]]
+snapshot=$2
+run=$4
+if [[ ! -f "$run/free-training-complete" ]]; then
+  "$root/venv/bin/python" -m scripts.arbiter.rework_first_train \
+    --snapshot "$snapshot" --baseline "$root/baseline" --run-dir "$run" \
+    --min-training-repos 1 >>"$run/launch.log" 2>&1
+  touch "$run/free-training-complete"
+fi
+if [[ -s "$run/paid-approval.json" ]]; then
+  "$root/venv/bin/python" -m scripts.arbiter.rework_first_compare \
+    --snapshot "$snapshot" --run "$run" --monthly "$root/monthly-snapshots/latest" \
+    --approval "$run/paid-approval.json" >>"$run/comparison.log" 2>&1
+fi

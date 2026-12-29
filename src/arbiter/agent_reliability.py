@@ -4,14 +4,17 @@ Reads the HOK-3612 per-PR leaderboard export (attribution and ``cr-0.2.0``
 outcomes) plus per-PR shape features from the corpus, and writes aggregate
 statistics only: no PR numbers, repo names or text leave this module.
 
-Method v1 (see ``docs/arbiter/hok-3613-agent-reliability-method.md``):
+Method 1.1 (see ``docs/arbiter/hok-3613-agent-reliability-method.md``):
 
 * **Eligible:** merged in the scan window, not a dependency bot, outcome
   resolved at the horizon.
 * **Agent group:** PRs with a named-agent attribution, whoever authored them
   (Copilot and Cursor PRs are mostly bot-authored).
-* **Comparison group:** unmarked PRs not authored by any bot. Unmarked means
-  provenance unknown, not human.
+* **Several agents:** a PR that several tools marked is an agent PR named
+  ``multiple``. It is reported, never ranked, and counts toward no single agent.
+* **Comparison group:** unmarked PRs not authored by any bot, without PRs whose
+  only mark is one an editor adds by itself. Unmarked means provenance unknown,
+  not human.
 * **Adjustment:** each agent PR's expected rework is the comparison group's
   rate in the same repo and change-size stratum, shrunk toward the repo rate
   and the repo rate toward the pooled rate. Per repo, the agent's
@@ -35,9 +38,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-METHOD_VERSION = "agent-reliability-1.0.0"
+METHOD_VERSION = "agent-reliability-1.1.0"
 HORIZONS = (14, 30, 60)
 COMPARISON = "unmarked"
+MULTIPLE = "multiple"  # several tools marked the PR
+UNRELIABLE = "unreliable_marker"  # the only mark is one an editor adds by itself
+EXCLUDED_BOT = "excluded_bot"
+EXCLUDED_MARKER = "excluded_marker"
+EXCLUDED = (EXCLUDED_BOT, EXCLUDED_MARKER)
 SHRINK_K = 20.0  # pseudo-PRs used to shrink sparse stratum and repo rates
 Z95 = 1.959963984540054
 
@@ -59,6 +67,7 @@ def load_export(path: Path) -> pd.DataFrame:
                 "dependency_bot": bool(r["dependency_bot"]),
                 "bot": bool(r["bot"]),
                 "agent": a.get("agent") or COMPARISON,
+                "unreliable_marker": a.get("unknownReason") == UNRELIABLE,
                 "signals": ",".join(sorted(a.get("signals") or [])),
             }
             for h in HORIZONS:
@@ -108,8 +117,11 @@ def prepare(export: pd.DataFrame, shapes: pd.DataFrame, window: tuple[str, str])
     df["month"] = pd.to_datetime(df["merged_at"], utc=True, format="ISO8601").dt.strftime("%Y-%m")
     # Comparison PRs exclude bots (release and sync bots are not a task mix
     # an agent competes on). Agent PRs keep bot authors: that is the agent.
-    df["group"] = np.where(
-        df["agent"] != COMPARISON, df["agent"], np.where(df["bot"], "excluded_bot", COMPARISON)
+    # Neither group can hold a PR whose only mark an editor may have added.
+    df["group"] = np.select(
+        [df["agent"] != COMPARISON, df["bot"], df["unreliable_marker"]],
+        [df["agent"], EXCLUDED_BOT, EXCLUDED_MARKER],
+        default=COMPARISON,
     )
     df["size"] = size_bucket(df["loc_touched"])
     df["tests"] = df["tests_changed"].map({True: "tests", False: "no_tests"}).fillna("unknown")
@@ -200,7 +212,7 @@ class RepoTable:
 
 def repo_table(df: pd.DataFrame, horizon: int, strata: Sequence[str]) -> RepoTable:
     """Count PRs, observed and expected rework per repo and group at a horizon."""
-    d = df[df[f"resolved_{horizon}"] & (df["group"] != "excluded_bot")].copy()
+    d = df[df[f"resolved_{horizon}"] & ~df["group"].isin(EXCLUDED)].copy()
     d["e"] = expected_rework(d, horizon, strata)
     t = (
         d.groupby(["repo", "group"])
@@ -344,7 +356,7 @@ PRIMARY_STRATA = "repo_size"
 
 def analyse(df: pd.DataFrame, b: int = 1000, seed: int = 3613) -> dict:
     """Compute every published statistic for the prepared PR table."""
-    agents = sorted(g for g in df["group"].unique() if g not in (COMPARISON, "excluded_bot"))
+    agents = sorted(g for g in df["group"].unique() if g not in (COMPARISON, *EXCLUDED))
     groups = [*agents, COMPARISON]
     out: dict = {
         "method_version": METHOD_VERSION,
@@ -357,7 +369,8 @@ def analyse(df: pd.DataFrame, b: int = 1000, seed: int = 3613) -> dict:
         "eligible_prs": int(len(elig)),
         "named_agent_prs": int((elig["agent"] != COMPARISON).sum()),
         "unknown_prs": int((elig["agent"] == COMPARISON).sum()),
-        "excluded_unmarked_bot_prs": int((elig["group"] == "excluded_bot").sum()),
+        "excluded_unmarked_bot_prs": int((elig["group"] == EXCLUDED_BOT).sum()),
+        "excluded_unreliable_marker_prs": int((elig["group"] == EXCLUDED_MARKER).sum()),
         "size_known_share": {
             g: float(elig.loc[elig["group"] == g, "size"].ne("unknown").mean()) for g in groups
         },
@@ -386,7 +399,7 @@ def analyse(df: pd.DataFrame, b: int = 1000, seed: int = 3613) -> dict:
             stats[g]["design_effect"] = (
                 float(np.nanvar(draws[g]["raw_rate"]) / var_binom) if var_binom else None
             )
-            stats[g]["leaderboard_eligible"] = leaderboard_eligible(stats[g])
+            stats[g]["leaderboard_eligible"] = g != MULTIPLE and leaderboard_eligible(stats[g])
         ranked = [g for g in agents if stats[g]["leaderboard_eligible"]]
         pw = pairwise(draws, ranked)
         hz = {
@@ -411,7 +424,7 @@ def analyse(df: pd.DataFrame, b: int = 1000, seed: int = 3613) -> dict:
         }
 
     # Drift: per month, raw and fixed O/E, and the agent's share of eligible PRs.
-    d30 = df[df["resolved_30"] & (df["group"] != "excluded_bot")].copy()
+    d30 = df[df["resolved_30"] & ~df["group"].isin(EXCLUDED)].copy()
     d30["e"] = expected_rework(d30, 30, STRATA_SETS[PRIMARY_STRATA])
     monthly = {}
     for (m, g), x in d30.groupby(["month", "group"]):
