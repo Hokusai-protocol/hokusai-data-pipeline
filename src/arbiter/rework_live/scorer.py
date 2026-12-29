@@ -247,7 +247,14 @@ def _fetch(resolved: ResolvedPr, clones: CloneCache, git_dir: Path) -> tuple[str
 
 
 def change_state(
-    repo: str, evidence: rf.PrEvidence, as_of: str, git_dir: Path, base: str, head: str
+    repo: str,
+    evidence: rf.PrEvidence,
+    as_of: str,
+    git_dir: Path,
+    base: str,
+    head: str,
+    *,
+    private: bool,
 ) -> js.BuiltState | None:
     """Return the text the model reads, redacted, or None for an empty diff."""
     try:
@@ -262,6 +269,7 @@ def change_state(
         body=rf.body_at(evidence, as_of),
         files=files,
         patches=patches,
+        private=private,
     )
 
 
@@ -283,7 +291,15 @@ def _score_fine_tuned(
         if base is None:
             return abstained(resolved, model, stamp, "no_merge_base")
         lap("fetch_ms")
-        built = change_state(resolved.repo, evidence, stamp, git_dir, base, resolved.head_sha)
+        built = change_state(
+            resolved.repo,
+            evidence,
+            stamp,
+            git_dir,
+            base,
+            resolved.head_sha,
+            private=resolved.is_private,
+        )
     if built is None:
         return abstained(resolved, model, stamp, "empty_diff", base_sha=base)
     prompt, text_cut = model.prompts.build_and_tell(built.state)
@@ -378,6 +394,7 @@ def score_revision(
         body=rf.body_at(evidence, stamp),
         files=files,
         patches=patches,
+        private=resolved.is_private,
     )
     timings["features_ms"] = int((time.perf_counter() - started) * 1000) - sum(timings.values())
 
