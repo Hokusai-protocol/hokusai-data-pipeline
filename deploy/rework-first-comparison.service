@@ -1,0 +1,27 @@
+[Unit]
+Description=Select and compare the first expanded Rework Risk candidate
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/data
+ConditionPathExists=!/data/rework-training/runs/first-/comparison/result.json
+
+[Service]
+Type=oneshot
+User=scan
+UMask=0077
+Nice=10
+MemoryHigh=4G
+MemoryMax=7G
+TimeoutStartSec=infinity
+WorkingDirectory=/data/rework-training/code/first-comparison
+Environment=AWS_DEFAULT_REGION=us-east-1
+Environment=REWORK_TINKER_SECRET_ID=hokusai/development/rework-risk/tinker-api-key
+Environment=HF_HOME=/data/rework-training/hf-cache
+EnvironmentFile=/data/rework-training/first-comparison.env
+ExecStart=/data/rework-training/venv/bin/python -m scripts.arbiter.rework_first_compare --run /data/rework-training/runs/first- --snapshot ${REWORK_FIRST_SNAPSHOT} --monthly /data/rework-training/monthly-snapshots/latest --incumbent /data/rework-training/runs/first-/comparison/incumbent.json --cap ${REWORK_FIRST_COMPARISON_CAP}
+StandardOutput=append:/data/rework-training/runs/first-/comparison/orchestrator.log
+StandardError=inherit
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/data/rework-training
+PrivateTmp=yes

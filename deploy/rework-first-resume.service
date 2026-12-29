@@ -1,0 +1,26 @@
+[Unit]
+Description=Resume the first Rework Risk training run after an interruption
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/data
+ConditionPathExists=!/data/rework-training/runs/first-/free-training-complete
+
+[Service]
+Type=oneshot
+User=scan
+UMask=0077
+Nice=10
+MemoryHigh=6G
+MemoryMax=9G
+TimeoutStartSec=infinity
+WorkingDirectory=/data/rework-training/code/recurring
+Environment=AWS_DEFAULT_REGION=us-east-1
+Environment=REWORK_TINKER_SECRET_ID=hokusai/development/rework-risk/tinker-api-key
+Environment=HF_HOME=/data/rework-training/hf-cache
+EnvironmentFile=/data/rework-training/first-comparison.env
+ExecCondition=/bin/sh -c '! /usr/bin/systemctl is-active --quiet rework-first-training.service'
+ExecStart=/data/rework-training/code/recurring/deploy/rework-retrain-launcher --snapshot ${REWORK_FIRST_SNAPSHOT} --run-dir /data/rework-training/runs/first- --tier free
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/data/rework-training
+PrivateTmp=yes

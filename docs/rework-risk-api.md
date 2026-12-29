@@ -149,7 +149,8 @@ names and the project's name from the title and description. For private repos i
 obvious secrets with `[secret]`: tokens with a known prefix, private key blocks, passwords in
 connection strings, and literal values given to names like `api_key`. It can't find every secret. It
 stores and logs only identifiers (`repo`, `pr_number`, head SHA), the score and its
-metadata, never PR text. The same holds for private repos scored through the GitHub App (below):
+metadata, never PR text. The one exception is a repo whose admin agreed to training: see
+[training grants](arbiter/rework-training-grants.md), which are switched off. The same holds for private repos scored through the GitHub App (below):
 their clone exists only while the score runs, and a crash is logged by its error type only.
 
 ## GitHub installations (internal)
@@ -165,6 +166,8 @@ The website scores PRs for GitHub App installations through these routes. They t
 | `GET /api/v1/models/rework-risk/installations/{id}/scores/{inference_log_id}` | Polls a request made for that installation. |
 | `POST /api/v1/models/rework-risk/installations/{id}/consents` | Records an admin's consent to scoring one private repo. Works with scoring off. |
 | `DELETE /api/v1/models/rework-risk/installations/{id}/consents/{consent_id}` | Withdraws it. Safe to repeat. Works with scoring off. |
+| `POST /api/v1/models/rework-risk/installations/{id}/training-grants` | Records an admin's agreement to train on one repo's PRs (HOK-3646). `503 training_unavailable` while training is off. |
+| `DELETE /api/v1/models/rework-risk/installations/{id}/training-grants/{grant_id}` | Ends it and deletes the PRs no training run has used. Safe to repeat. Works with training and scoring off. |
 
 ### Reading GitHub
 
@@ -222,9 +225,10 @@ pays. Besides the errors above, expect:
 | 404 | `installation_not_linked` | Enrol the installation first. |
 | 409 | `installation_inactive` | It was withdrawn. An admin must restore it. |
 | 409 | `sponsored_usage_disabled` | Sponsored scoring is turned off. |
-| 429 | `usage_cap_reached`, `provider_spend_cap_reached` | A usage cap is full. |
+| 429 | `usage_cap_reached`, `provider_spend_cap_reached` | A usage cap is full. When the auth service says which, `scope` (for example `pull_request` or `repo`), `period` and `limit_count` name it. `held_for_first_scores: true` means the repo is only near its daily limit: the rest is kept for PRs without a score, and this PR already has one. |
 | 403 | `consent_required` | A private repo without a consent that holds. `reason` is `missing`, `unknown`, `withdrawn`, `repo_mismatch`, `disclosure_outdated` or `disclosure_mismatch`; `disclosure_version` is the current one. Also a poll's `error` if the consent was withdrawn while queued. |
 | 404 | `repository_not_accessible` | The installation does not have this repo (or the App lacks a permission). |
+| 403 | `training_grant_required` | The repo's scores are free in exchange for training, and no training grant is in force. |
 | 404 | `consent_not_found` | Withdrawing a consent this installation does not have. |
 | 503 | `github_app_unconfigured`, `github_app_rejected` | The App's id or key is not set, or GitHub refused it. |
 

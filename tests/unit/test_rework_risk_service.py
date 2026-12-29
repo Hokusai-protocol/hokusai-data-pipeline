@@ -23,6 +23,9 @@ from src.api.models.rework_risk_score import (
     ReworkRiskConsent,
     ReworkRiskScore,
     ReworkRiskScoreRequest,
+    ReworkTrainingContribution,
+    ReworkTrainingGrant,
+    ReworkTrainingUse,
 )
 from src.api.services import rework_risk as service_module
 from src.api.services.rework_risk import Caller, ReworkRiskError, ReworkRiskService
@@ -176,12 +179,20 @@ def env():
         engine = create_engine(
             "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
         )
-    ReworkRiskScoreRequest.__table__.drop(engine, checkfirst=True)
+    for table in (ReworkTrainingUse, ReworkTrainingContribution, ReworkRiskScoreRequest):
+        table.__table__.drop(engine, checkfirst=True)
+    ReworkTrainingGrant.__table__.drop(engine, checkfirst=True)
     ReworkRiskScore.__table__.drop(engine, checkfirst=True)
     ReworkRiskConsent.__table__.drop(engine, checkfirst=True)
     ReworkRiskConsent.__table__.create(engine)
     ReworkRiskScore.__table__.create(engine)
-    ReworkRiskScoreRequest.__table__.create(engine)
+    for table in (
+        ReworkTrainingGrant,
+        ReworkRiskScoreRequest,
+        ReworkTrainingContribution,
+        ReworkTrainingUse,
+    ):
+        table.__table__.create(engine)
     factory = sessionmaker(bind=engine)
     github, billing, scorer, logger = FakeGitHub(), FakeBilling(), Scorer(), FakeLogger()
     service = ReworkRiskService(
@@ -654,6 +665,38 @@ class TestInstallationRoutes:
         response = client.post(f"{self.BASE}/scores", json={"inputs": INPUTS}, headers=self.TOKEN)
         assert response.status_code == expected and response.json()["error"] == error
         assert score_ids(env[5]) == []
+
+    def test_a_full_cap_says_which_limit_and_nothing_internal(self, client, env):
+        env[2].error = UsageChargeError(
+            429,
+            "usage_cap_reached",
+            "cap",
+            {
+                "scope": "pull_request",
+                "period": "total",
+                "limit_count": 5,
+                "cap_id": 3,
+                "scope_key": "octo/hello#5",
+            },
+        )
+        body = client.post(
+            f"{self.BASE}/scores", json={"inputs": INPUTS}, headers=self.TOKEN
+        ).json()
+        assert (body["scope"], body["period"], body["limit_count"]) == ("pull_request", "total", 5)
+        assert "cap_id" not in body and "scope_key" not in body
+        assert "held_for_first_scores" not in body
+
+    def test_a_rescore_held_back_near_the_limit_says_so(self, client, env):
+        env[2].error = UsageChargeError(
+            429,
+            "usage_cap_reached",
+            "cap",
+            {"scope": "repo", "period": "day", "limit_count": 200, "held_for_first_scores": True},
+        )
+        body = client.post(
+            f"{self.BASE}/scores", json={"inputs": INPUTS}, headers=self.TOKEN
+        ).json()
+        assert (body["limit_count"], body["held_for_first_scores"]) == (200, True)
 
     def test_bad_installation_ids_are_422(self, client):
         for bad in ("0", "-1", "abc", str(2**63)):

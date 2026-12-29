@@ -43,7 +43,7 @@
 ## 3. Validation Tasks
 
 7. [X] Validate fix against original bug report
-   a. [ ] Test with API key: hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN
+   a. [ ] Test with API key: hk_live_REDACTED
    b. [ ] Reproduce exact steps from bug report
    c. [ ] Verify all MLflow endpoints work
    d. [ ] Test model registration end-to-end

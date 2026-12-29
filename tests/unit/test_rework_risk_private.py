@@ -32,6 +32,7 @@ from src.api.models.rework_risk_score import (
     ReworkRiskConsent,
     ReworkRiskScore,
     ReworkRiskScoreRequest,
+    ReworkTrainingGrant,
 )
 from src.api.services.rework_risk import (
     Caller,
@@ -238,9 +239,9 @@ def world():
             "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
         )
     )
-    for table in (ReworkRiskScoreRequest, ReworkRiskScore, ReworkRiskConsent):
+    for table in (ReworkRiskScoreRequest, ReworkRiskScore, ReworkRiskConsent, ReworkTrainingGrant):
         table.__table__.drop(engine, checkfirst=True)
-    for table in (ReworkRiskConsent, ReworkRiskScore, ReworkRiskScoreRequest):
+    for table in (ReworkRiskConsent, ReworkTrainingGrant, ReworkRiskScore, ReworkRiskScoreRequest):
         table.__table__.create(engine)
     factory = sessionmaker(bind=engine)
     github = FakeGitHubServer()

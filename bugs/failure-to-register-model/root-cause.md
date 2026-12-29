@@ -10,7 +10,7 @@
 
 1. **Client sends request** with API key in Authorization header:
    ```
-   Authorization: Bearer hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN
+   Authorization: Bearer hk_live_REDACTED
    ```
 
 2. **Auth middleware validates** the API key successfully:

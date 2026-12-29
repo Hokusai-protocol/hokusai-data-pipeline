@@ -33,6 +33,8 @@ PRIVATE_KEY_VARIABLE = "REWORK_RISK_GITHUB_APP_PRIVATE_KEY"
 # Reads only. Contents is needed to clone a private repo, so it is asked for only then.
 READ_PERMISSIONS = {"metadata": "read", "pull_requests": "read"}
 CLONE_PERMISSIONS = {**READ_PERMISSIONS, "contents": "read"}
+# Issues are read only to label a contributed PR's outcome (HOK-3646), never to score.
+OUTCOME_PERMISSIONS = {**CLONE_PERMISSIONS, "issues": "read"}
 # A token lives an hour. Keep one only while a whole score job still fits in what is left.
 REUSE_MARGIN_SECONDS = 20 * 60
 
@@ -72,7 +74,7 @@ class GitHubAppTokens:
         self._timeout = timeout
         self._transport = transport
         self._clock = clock
-        self._cache: dict[tuple[int, str, bool], _Cached] = {}
+        self._cache: dict[tuple[int, str, tuple[str, ...]], _Cached] = {}
         self._lock = asyncio.Lock()
 
     @classmethod
@@ -95,30 +97,36 @@ class GitHubAppTokens:
         signature = self._key.sign(signing_input, padding.PKCS1v15(), hashes.SHA256())
         return f"{header}.{claims}.{_b64(signature)}"
 
-    async def token(self, installation_id: int, repo: str, *, contents: bool = False) -> str:
+    async def token(
+        self, installation_id: int, repo: str, *, contents: bool = False, issues: bool = False
+    ) -> str:
         """Return a token that reads only ``repo``, through ``installation_id``.
 
+        ``issues`` also asks to read contents and issues.
         Raise ``repository_not_accessible`` when the installation does not have the repo.
         """
         if not self.configured:
             raise GitHubError("github_app_unconfigured", retryable=False)
         owner, name = parse_repo(repo)
-        key = (installation_id, f"{owner}/{name}".casefold(), contents)
+        permissions = (
+            OUTCOME_PERMISSIONS if issues else CLONE_PERMISSIONS if contents else READ_PERMISSIONS
+        )
+        key = (installation_id, f"{owner}/{name}".casefold(), tuple(permissions))
         async with self._lock:
             cached = self._cache.get(key)
             if cached and cached.expires_at - self._clock() > REUSE_MARGIN_SECONDS:
                 return cached.token
-            minted = await self._mint(installation_id, owner, name, contents)
+            minted = await self._mint(installation_id, owner, name, permissions)
             self._cache[key] = minted
             return minted.token
 
     async def _mint(  # noqa: C901 - one branch per GitHub answer
-        self, installation_id: int, owner: str, name: str, contents: bool
+        self, installation_id: int, owner: str, name: str, permissions: dict[str, str]
     ) -> _Cached:
         url = f"{API_URL}/app/installations/{installation_id}/access_tokens"
         body = {
             "repositories": [name],
-            "permissions": CLONE_PERMISSIONS if contents else READ_PERMISSIONS,
+            "permissions": permissions,
         }
         headers = {
             "Authorization": f"Bearer {self._jwt()}",

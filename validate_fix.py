@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: D205, T201
 """Validation script to verify the fix for LSCOR model registration issue.
 This simulates what the third party user would do after applying our fix.
 """
@@ -20,7 +21,7 @@ for key in ["HOKUSAI_API_KEY", "MLFLOW_TRACKING_TOKEN", "MLFLOW_TRACKING_URI"]:
     os.environ.pop(key, None)
 
 print("\n=== TEST 1: Using only MLFLOW_TRACKING_TOKEN (user's original approach) ===")
-os.environ["MLFLOW_TRACKING_TOKEN"] = "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
+os.environ["MLFLOW_TRACKING_TOKEN"] = "hk_live_REDACTED"
 os.environ["MLFLOW_TRACKING_URI"] = "https://registry.hokus.ai/api/mlflow"
 
 try:
@@ -45,8 +46,8 @@ for key in ["HOKUSAI_API_KEY", "MLFLOW_TRACKING_TOKEN", "MLFLOW_TRACKING_URI"]:
     os.environ.pop(key, None)
 
 print("\n=== TEST 2: Using HOKUSAI_API_KEY (recommended approach) ===")
-os.environ["HOKUSAI_API_KEY"] = "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
-os.environ["MLFLOW_TRACKING_TOKEN"] = "hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN"
+os.environ["HOKUSAI_API_KEY"] = "hk_live_REDACTED"
+os.environ["MLFLOW_TRACKING_TOKEN"] = "hk_live_REDACTED"
 os.environ["MLFLOW_TRACKING_URI"] = "https://registry.hokus.ai/api/mlflow"
 
 try:
@@ -69,7 +70,7 @@ os.environ["MLFLOW_TRACKING_URI"] = "https://registry.hokus.ai/api/mlflow"
 try:
     from hokusai.core import ModelRegistry
 
-    registry = ModelRegistry(api_key="hk_live_pIDV2HHxM4S7nNYgYjz16MvsazH7DQtN")
+    registry = ModelRegistry(api_key="hk_live_REDACTED")
     print("✅ SUCCESS: ModelRegistry initialized with api_key parameter!")
 
 except Exception as e:
