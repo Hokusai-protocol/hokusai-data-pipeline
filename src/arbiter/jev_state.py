@@ -31,6 +31,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from src.arbiter.secret_text import hide_secrets
+
 # Frozen 2026-11-14 with the question set. States built under the draft name used
 # exactly these rules.
 STATE_VERSION = "jev-state/0.1.0"
@@ -357,8 +359,17 @@ def build_state(
     files: Sequence[ChangedFile],
     patches: Mapping[str, str],
     diff_budget: int = DIFF_BUDGET_CHARS,
+    private: bool = False,
 ) -> BuiltState:
-    """Assemble the state from merge-time parts. ``title`` or ``body`` None means unknown."""
+    """Assemble the state from merge-time parts. ``title`` or ``body`` None means unknown.
+
+    A private repo's text loses its obvious secrets first, before any of it is cut: half a
+    key no longer looks like one.
+    """
+    if private:
+        title = None if title is None else hide_secrets(title)
+        body = None if body is None else hide_secrets(body)
+        patches = {path: hide_secrets(patch) for path, patch in patches.items()}
     diff, shown, available = render_diff(files, patches, diff_budget)
     diff = redact(diff, repo, prose=False)
     listed = sorted(files, key=lambda f: (-f.lines, f.path))[:MAX_FILES_LISTED]
@@ -415,6 +426,7 @@ def state_for_row(
     merge_sha: str,
     as_of: str,
     diff_budget: int = DIFF_BUDGET_CHARS,
+    private: bool = False,
 ) -> BuiltState:
     """Rebuild one PR's merge-time state from the corpus clone and the private capture."""
     repo_dir = corpus_root / repo.replace("/", "__", 1)
@@ -423,7 +435,13 @@ def state_for_row(
     body = None if evidence is None else body_at(evidence, as_of)
     files, patches = read_diff(repo_dir / "repo.git", base_sha, merge_sha)
     return build_state(
-        repo=repo, title=title, body=body, files=files, patches=patches, diff_budget=diff_budget
+        repo=repo,
+        title=title,
+        body=body,
+        files=files,
+        patches=patches,
+        diff_budget=diff_budget,
+        private=private,
     )
 
 
