@@ -18,7 +18,8 @@ held-out ones included, with one reason for both.
 
 **Private repos.** Scoring sends PR text to Tinker. A private repo needs a consent record for
 it under the current disclosure, which names Tinker (``rework_consent``). The scores file
-records the disclosure version it ran under.
+records the disclosure version it ran under. Obvious secrets are replaced first
+(``secret_text``), as in the live Check.
 
 **Spend.** Each reading's list price is known before it is asked for: prompt tokens times
 three seeds. A pass never asks for more than its cap. Readings are cached by prompt, so a
@@ -142,7 +143,7 @@ def _read_cache(path: Path, model_sha256: str) -> dict[str, dict[str, Any]]:
 
 
 def _states(
-    rows: pd.DataFrame, corpus: Path, repo: str
+    rows: pd.DataFrame, corpus: Path, repo: str, *, private: bool
 ) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], Counter]:
     """Return each PR's merge-time state, and count the PRs that have none, by reason."""
     states, missing = [], Counter()
@@ -158,6 +159,7 @@ def _states(
                 base_sha=row["base_sha"],
                 merge_sha=row["merge_sha"],
                 as_of=row["as_of"].strftime("%Y-%m-%dT%H:%M:%SZ"),
+                private=private,
             )
         except js.StateUnavailableError:
             missing["diff_unavailable"] += 1
@@ -292,7 +294,7 @@ def score_repository_fine_tuned(
     if out.resolve() in {model.resolve(), cache.resolve(), lock.resolve()}:
         raise ValueError("Scores output must have its own path")
 
-    states, not_scored = _states(rows, corpus, repo)
+    states, not_scored = _states(rows, corpus, repo, private=visibility == "private")
     prompts = []
     for row, state in states:
         prompt, cut = served.prompts.build_and_tell(state)

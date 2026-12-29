@@ -145,8 +145,10 @@ an attempt that worked is never run again, and you are never charged twice for t
 The API reads the PR's title, description, commits and diff from GitHub. It sends the title,
 description and diff to Tinker (Thinking Machines), which runs our model. Before that it removes
 links, issue numbers and the repository's full name from all of the text, and email addresses, user
-names and the project's name from the title and description. It does not look for secrets in the
-diff. It stores and logs only identifiers (`repo`, `pr_number`, head SHA), the score and its
+names and the project's name from the title and description. For private repos it also replaces
+obvious secrets with `[secret]`: tokens with a known prefix, private key blocks, passwords in
+connection strings, and literal values given to names like `api_key`. It can't find every secret. It
+stores and logs only identifiers (`repo`, `pr_number`, head SHA), the score and its
 metadata, never PR text. The same holds for private repos scored through the GitHub App (below):
 their clone exists only while the score runs, and a crash is logged by its error type only.
 
