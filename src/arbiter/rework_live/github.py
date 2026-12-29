@@ -42,7 +42,7 @@ _TIMELINE_TYPES = (
 )
 _EDITS = f"{_PAGE} nodes{{ editedAt diff }}"
 _COMMITS = f"{_PAGE} nodes{{ commit{{ oid message author{{ name email user{{ login }} }} }} }}"
-_EVIDENCE_FIELDS = f"""number createdAt mergedAt title body headRefName headRefOid
+_EVIDENCE_FIELDS = f"""number createdAt mergedAt title body lastEditedAt headRefName headRefOid
   reviews(first:100){{ {_REVIEWS} }}
   userContentEdits(first:100){{ {_EDITS} }}
   commits(first:100){{ {_COMMITS} }}"""
@@ -61,6 +61,14 @@ _RESOLVE_FIELDS = """isPrivate visibility diskUsage
   }"""
 # GitHub returns at most this many commits on a PR; past it the commit list is incomplete.
 MAX_PR_COMMITS = 250
+
+
+def _is_refused_edit(error: dict[str, Any]) -> bool:
+    """GitHub hides a private repo's description edits from a GitHub App: each one is null.
+
+    ``lastEditedAt`` stays readable, so ``body_at`` still knows whether today's body is the old one.
+    """
+    return error.get("type") == "FORBIDDEN" and "userContentEdits" in (error.get("path") or [])
 
 
 class GitHubError(Exception):
@@ -161,7 +169,7 @@ class GitHubClient:
             payload = response.json()
         except json.JSONDecodeError as error:
             raise GitHubError("github_unavailable", retryable=True) from error
-        errors = payload.get("errors") or []
+        errors = [e for e in payload.get("errors") or [] if not _is_refused_edit(e)]
         if any(e.get("type") == "NOT_FOUND" for e in errors):
             raise GitHubError("not_found", retryable=False)
         if any(e.get("type") == "RATE_LIMITED" for e in errors):
@@ -229,7 +237,7 @@ class GitHubClient:
                 if (
                     not isinstance(info.get("hasNextPage"), bool)
                     or not isinstance(page.get("nodes"), list)
-                    or any(node is None for node in page["nodes"])
+                    or (key != "userContentEdits" and any(node is None for node in page["nodes"]))
                 ):
                     raise GitHubError("incomplete_evidence", retryable=True)
                 if not info["hasNextPage"]:
@@ -328,7 +336,9 @@ class GitHubClient:
             body_edits=[
                 {"at": edit["editedAt"], "body": edit.get("diff")}
                 for edit in pr["userContentEdits"]["nodes"]
+                if edit is not None
             ],
+            last_edited_at=pr.get("lastEditedAt"),
             commits=[
                 EvidenceCommit(
                     oid=c["oid"],

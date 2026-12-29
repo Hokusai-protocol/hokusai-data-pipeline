@@ -162,6 +162,8 @@ class PrEvidence:
     renames: list[dict[str, Any]] = field(default_factory=list)
     body_edits: list[dict[str, Any]] = field(default_factory=list)
     commits: list[EvidenceCommit] = field(default_factory=list)
+    # Known even when GitHub hides the edits themselves, as it does from an App on a private repo.
+    last_edited_at: str | None = None
 
     @classmethod
     def from_capture(cls, value: Mapping[str, Any]) -> PrEvidence:  # noqa: ANN102
@@ -178,6 +180,7 @@ class PrEvidence:
             label_events=list(value.get("label_events") or []),
             renames=list(value.get("renames") or []),
             body_edits=list(value.get("body_edits") or []),
+            last_edited_at=value.get("last_edited_at"),
             commits=[
                 EvidenceCommit(
                     oid=c["oid"],
@@ -205,9 +208,11 @@ def title_at(evidence: PrEvidence, as_of: str) -> str:
 
 
 def body_at(evidence: PrEvidence, as_of: str) -> str | None:
-    if not evidence.body_edits:
-        return evidence.body if evidence.body is not None else ""
     cutoff = ms(as_of)
+    if not evidence.body_edits:
+        if evidence.last_edited_at is not None and ms(evidence.last_edited_at) > cutoff:
+            return None
+        return evidence.body if evidence.body is not None else ""
     seen = [e for e in _by_time(evidence.body_edits) if ms(e["at"]) <= cutoff]
     return seen[-1]["body"] if seen else None
 
