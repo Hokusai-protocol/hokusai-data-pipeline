@@ -49,7 +49,13 @@ async def watched_prompt(
             clones.refresh(resolved.repo, git_dir, (resolved.default_branch,), resolved.pr_number)
             clones.prefetch_diff(git_dir, item["base_sha"], item["head_sha"])
             built = change_state(
-                item["repo"], evidence, item["as_of"], git_dir, item["base_sha"], item["head_sha"]
+                item["repo"],
+                evidence,
+                item["as_of"],
+                git_dir,
+                item["base_sha"],
+                item["head_sha"],
+                private=resolved.is_private,
             )
         if built is None:
             raise ScoreError("empty_diff", retryable=False)
