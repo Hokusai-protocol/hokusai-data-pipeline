@@ -684,6 +684,19 @@ class TestInstallationRoutes:
         ).json()
         assert (body["scope"], body["period"], body["limit_count"]) == ("pull_request", "total", 5)
         assert "cap_id" not in body and "scope_key" not in body
+        assert "held_for_first_scores" not in body
+
+    def test_a_rescore_held_back_near_the_limit_says_so(self, client, env):
+        env[2].error = UsageChargeError(
+            429,
+            "usage_cap_reached",
+            "cap",
+            {"scope": "repo", "period": "day", "limit_count": 200, "held_for_first_scores": True},
+        )
+        body = client.post(
+            f"{self.BASE}/scores", json={"inputs": INPUTS}, headers=self.TOKEN
+        ).json()
+        assert (body["limit_count"], body["held_for_first_scores"]) == (200, True)
 
     def test_bad_installation_ids_are_422(self, client):
         for bad in ("0", "-1", "abc", str(2**63)):

@@ -144,7 +144,7 @@ class ConsentClaim:
 
 
 # Which limit refused a score, so the caller can say it in words.
-_LIMIT_DETAILS = ("scope", "period", "limit_count", "resets_at")
+_LIMIT_DETAILS = ("scope", "period", "limit_count", "resets_at", "held_for_first_scores")
 
 
 def _billing_error(error: UsageChargeError) -> ReworkRiskError:
