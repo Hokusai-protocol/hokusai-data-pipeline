@@ -151,6 +151,9 @@ def test_body_at_uses_the_version_at_merge_or_admits_it_is_gone():
     assert js.body_at(evidence, "2026-01-05T00:00:00Z") == "original"
     assert js.body_at(evidence, "2026-01-01T00:00:00Z") is None
     assert js.body_at({"body": None, "body_edits": []}, "2026-01-05T00:00:00Z") == ""
+    hidden = {"body": "now", "body_edits": [], "last_edited_at": "2026-01-04T00:00:00Z"}
+    assert js.body_at(hidden, "2026-01-05T00:00:00Z") == "now"
+    assert js.body_at(hidden, "2026-01-03T00:00:00Z") is None
 
 
 # --------------------------------------------------------------------------- redaction and diff

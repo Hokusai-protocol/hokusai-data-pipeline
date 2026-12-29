@@ -8,6 +8,7 @@ import json
 import httpx
 import pytest
 
+from src.arbiter.rework_live.features import body_at
 from src.arbiter.rework_live.github import GitHubClient, GitHubError, parse_repo
 
 HEAD = "a" * 40
@@ -183,3 +184,41 @@ def test_capture_refuses_a_repeated_cursor():
     with pytest.raises(GitHubError) as error:
         run(client.capture_evidence(resolved))
     assert error.value.code == "incomplete_evidence"
+
+
+def _refused(*fields):
+    """GitHub's answer to an App for a private repo: null nodes, and an error naming each."""
+    evidence = {**_evidence(_page([_commit(HEAD)])), "lastEditedAt": "2026-01-02T00:00:00Z"}
+    for field in fields:
+        evidence[field] = _page([None])
+    errors = [
+        {"type": "FORBIDDEN", "path": ["repository", "pr", field, "nodes", 0], "message": "no"}
+        for field in fields
+    ]
+
+    def handler(query):
+        if "timelineItems" in query:
+            return _ok({"pr": {"number": 5, "timelineItems": _page([])}})
+        if "userContentEdits" in query:
+            data = {"data": {"repository": {"pr": evidence}}, "errors": errors}
+            return httpx.Response(200, json=data)
+        return _ok(_repo())
+
+    return _client(handler)[0]
+
+
+def test_hidden_description_edits_do_not_stop_a_private_score():
+    client = _refused("userContentEdits")
+    evidence = run(client.capture_evidence(run(client.resolve_pr("octo/hello", 5))))
+    assert evidence.body_edits == []
+    assert body_at(evidence, "2026-01-03T00:00:00Z") == "B"
+    # Edited after the moment being scored: the older text is unknown, never today's.
+    assert body_at(evidence, "2026-01-01T12:00:00Z") is None
+
+
+def test_any_other_refusal_still_fails():
+    client = _refused("userContentEdits", "reviews")
+    resolved = run(client.resolve_pr("octo/hello", 5))
+    with pytest.raises(GitHubError) as error:
+        run(client.capture_evidence(resolved))
+    assert error.value.code == "github_error"
