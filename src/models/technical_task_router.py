@@ -104,6 +104,22 @@ MODEL_SUCCESSOR_MAP = {
         "gpt-6.1-terra",
         "openai/gpt-6.1-terra",
     ),
+    "gpt-5": (
+        "gpt-6.2-sol",
+        "openai/gpt-6.2-sol",
+    ),
+    "openai/gpt-5": (
+        "gpt-6.2-sol",
+        "openai/gpt-6.2-sol",
+    ),
+    "gpt-5-mini": (
+        "gpt-6.1-terra",
+        "openai/gpt-6.1-terra",
+    ),
+    "openai/gpt-5-mini": (
+        "gpt-6.1-terra",
+        "openai/gpt-6.1-terra",
+    ),
 }
 
 FEATURE_DEFAULTS = {

@@ -47,6 +47,29 @@ WAVEMILL_LADDER_MODELS = {
     "gpt-6.1-terra": ROLES,
     "gpt-6-luna": ("coder", "reviewer"),
     "deepseek-chat": ROLES,
+    "claude-fable-5-2": ROLES,
+    "claude-opus-5-6": ROLES,
+    "claude-sonnet-5-6": ROLES,
+    "claude-sonnet-5-5": ROLES,
+    "claude-haiku-5-5": ("reviewer",),
+    "gpt-6.3-astra": ROLES,
+    "gpt-6.2-astra": ROLES,
+    "gpt-6-astra": ROLES,
+    "gpt-6.2-sol": ROLES,
+    "gpt-6.1-sol": ROLES,
+}
+# USD per million input / output tokens, from the providers' pricing pages.
+CURRENT_FRONTIER_PRICES = {
+    "claude-fable-5-2": (8, 40),
+    "claude-opus-5-6": (4, 20),
+    "claude-sonnet-5-6": (2, 10),
+    "claude-sonnet-5-5": (2, 10),
+    "claude-haiku-5-5": (0.1, 0.5),
+    "gpt-6.3-astra": (8, 40),
+    "gpt-6.2-astra": (8, 40),
+    "gpt-6-astra": (10, 50),
+    "gpt-6.2-sol": (2, 10),
+    "gpt-6.1-sol": (2, 10),
 }
 
 
@@ -97,6 +120,38 @@ def test_retiring_terra_is_not_served_and_resolves_to_its_successor(
     assert resolution.accepted == ["gpt-6.1-terra"]
     assert resolution.substitutions == {spelling: ["gpt-6.1-terra"]}
     assert resolution.rejected == {}
+
+
+@pytest.mark.parametrize("model_id", sorted(CURRENT_FRONTIER_PRICES))
+def test_current_frontier_models_are_priced_from_the_published_table(model_id: str) -> None:
+    price = model_identity.build_price_table([])[model_id]
+    input_usd, output_usd = CURRENT_FRONTIER_PRICES[model_id]
+
+    assert price["input_per_token"] == pytest.approx(input_usd / 1e6)
+    assert price["output_per_token"] == pytest.approx(output_usd / 1e6)
+
+
+def test_haiku_5_5_is_not_offered_as_a_coder_before_it_has_evidence() -> None:
+    """Its price alone would make it the lowest_cost coder for every task."""
+    resolution = model_30_adapter._resolve_role_pool(
+        ["claude-haiku-5-5", "claude-sonnet-5-6"], role="coder"
+    )
+
+    assert resolution.accepted == ["claude-sonnet-5-6"]
+    assert resolution.rejected == {"claude-haiku-5-5": "not_eligible_for_role"}
+
+
+@pytest.mark.parametrize(
+    ("retired", "successor"), [("gpt-5", "gpt-6.2-sol"), ("gpt-5-mini", "gpt-6.1-terra")]
+)
+def test_shut_down_gpt_5_models_resolve_to_openai_replacements(
+    retired: str, successor: str
+) -> None:
+    for spelling in (retired, f"openai/{retired}"):
+        resolution = model_30_adapter._resolve_role_pool([spelling], role="coder")
+
+        assert resolution.accepted == [successor]
+        assert resolution.substitutions == {spelling: [successor]}
 
 
 def test_successor_terra_is_priced_from_the_published_table() -> None:

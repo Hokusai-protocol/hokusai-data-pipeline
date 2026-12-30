@@ -61,6 +61,34 @@
       "evidence_weight": 0.75,
       "family": "gpt",
       "rationale": "OpenAI retires GPT-5.6 Terra on 2026-12-23 and Codex CLI names GPT-6.1 Terra as its replacement (HOK-3518). Carry its task-router evidence to the successor as borrowed, down-weighted evidence, never as direct evidence."
+    },
+    {
+      "deprecated_model_id": "gpt-5",
+      "successor_model_ids": ["gpt-6.2-sol", "openai/gpt-6.2-sol"],
+      "evidence_weight": 0.75,
+      "family": "gpt",
+      "rationale": "OpenAI shut gpt-5 down on 2026-12-11 and names gpt-6.2-sol as its replacement. Carry its task-router evidence to the successor as borrowed, down-weighted evidence, never as direct evidence."
+    },
+    {
+      "deprecated_model_id": "openai/gpt-5",
+      "successor_model_ids": ["gpt-6.2-sol", "openai/gpt-6.2-sol"],
+      "evidence_weight": 0.75,
+      "family": "gpt",
+      "rationale": "OpenAI shut gpt-5 down on 2026-12-11 and names gpt-6.2-sol as its replacement. Carry its task-router evidence to the successor as borrowed, down-weighted evidence, never as direct evidence."
+    },
+    {
+      "deprecated_model_id": "gpt-5-mini",
+      "successor_model_ids": ["gpt-6.1-terra", "openai/gpt-6.1-terra"],
+      "evidence_weight": 0.75,
+      "family": "gpt",
+      "rationale": "OpenAI shut gpt-5-mini down on 2026-12-11 and names gpt-6.1-terra as its replacement. Carry its task-router evidence to the successor as borrowed, down-weighted evidence, never as direct evidence."
+    },
+    {
+      "deprecated_model_id": "openai/gpt-5-mini",
+      "successor_model_ids": ["gpt-6.1-terra", "openai/gpt-6.1-terra"],
+      "evidence_weight": 0.75,
+      "family": "gpt",
+      "rationale": "OpenAI shut gpt-5-mini down on 2026-12-11 and names gpt-6.1-terra as its replacement. Carry its task-router evidence to the successor as borrowed, down-weighted evidence, never as direct evidence."
     }
   ]
 }

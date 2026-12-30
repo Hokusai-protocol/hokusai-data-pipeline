@@ -772,25 +772,25 @@ def test_validate_rejects_every_role_when_shared_pool_is_unsupported() -> None:
 def test_validate_names_role_ineligible_models() -> None:
     with pytest.raises(ValidationError) as excinfo:
         model_30_adapter.validate_nested_model_30_inputs(
-            {**_minimal_inputs(), "routing": {"availablePlannerModels": ["gpt-5-mini"]}}
+            {**_minimal_inputs(), "routing": {"availablePlannerModels": ["gpt-6-luna"]}}
         )
 
     (error,) = excinfo.value.errors()
     assert error["ctx"]["role"] == "planner"
-    assert "gpt-5-mini (not_eligible_for_role)" in error["msg"]
+    assert "gpt-6-luna (not_eligible_for_role)" in error["msg"]
 
 
 def test_validate_ignores_unsupported_pool_for_unrequested_stage() -> None:
     validated = model_30_adapter.validate_nested_model_30_inputs(
         {
             **_minimal_inputs(),
-            "routing": {"availableModels": ["gpt-5-mini"]},
+            "routing": {"availableModels": ["gpt-6-luna"]},
             "workflow": {"stages": ["code", "review"]},
         }
     )
 
     row = model_30_adapter.model_30_inputs_to_features(validated).iloc[0]
-    assert row["available_coder_models"] == ["gpt-5-mini"]
+    assert row["available_coder_models"] == ["gpt-6-luna"]
     assert row["available_planner_models"] == []
 
 

@@ -1,6 +1,6 @@
 {
   "schema_version": "hokusai_token_prices/v1",
-  "version": "2026-11-16",
+  "version": "2026-12-30",
   "units": "USD per 1000000 tokens",
   "service_tier": "standard",
   "note": "API-equivalent resource cost independent of subscription or payment arrangement. Null rates are unpriced. Aggregate usage uses standard context; long_context applies only to one request. Reasoning is already included in output. Historical legacy rows retain their prior provider rates; no frozen history is repriced.",
@@ -16,7 +16,15 @@
       "outputPerMTokUsd": 50,
       "cachedInputPerMTokUsd": 1,
       "cacheWritePerMTokUsd": 12.5,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    "claude-fable-5-2": {
+      "inputPerMTokUsd": 8,
+      "outputPerMTokUsd": 40,
+      "cachedInputPerMTokUsd": 0.2,
+      "cacheWritePerMTokUsd": 10,
+      "as_of": "2026-12-30",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     "claude-haiku-4-5": {
@@ -24,15 +32,30 @@
       "outputPerMTokUsd": 5,
       "cachedInputPerMTokUsd": 0.1,
       "cacheWritePerMTokUsd": 1.25,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    "claude-haiku-5-5": {
+      "inputPerMTokUsd": 0.1,
+      "outputPerMTokUsd": 0.5,
+      "cachedInputPerMTokUsd": 0.01,
+      "cacheWritePerMTokUsd": 0.125,
+      "as_of": "2026-12-30",
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "long_context": {
+        "threshold_input_tokens": 100000,
+        "inputPerMTokUsd": 0.5,
+        "outputPerMTokUsd": 2.5,
+        "cachedInputPerMTokUsd": 0.05,
+        "cacheWritePerMTokUsd": 0.625
+      }
     },
     "claude-opus-4-6": {
       "inputPerMTokUsd": 5,
       "outputPerMTokUsd": 25,
       "cachedInputPerMTokUsd": 0.5,
       "cacheWritePerMTokUsd": 6.25,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     "claude-opus-4-7": {
@@ -40,7 +63,7 @@
       "outputPerMTokUsd": 25,
       "cachedInputPerMTokUsd": 0.5,
       "cacheWritePerMTokUsd": 6.25,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     "claude-opus-4-8": {
@@ -48,7 +71,7 @@
       "outputPerMTokUsd": 25,
       "cachedInputPerMTokUsd": 0.5,
       "cacheWritePerMTokUsd": 6.25,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     "claude-opus-5": {
@@ -56,7 +79,7 @@
       "outputPerMTokUsd": 25,
       "cachedInputPerMTokUsd": 0.5,
       "cacheWritePerMTokUsd": 6.25,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     "claude-opus-5-5": {
@@ -64,7 +87,15 @@
       "outputPerMTokUsd": 20,
       "cachedInputPerMTokUsd": 0.2,
       "cacheWritePerMTokUsd": 5,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    "claude-opus-5-6": {
+      "inputPerMTokUsd": 4,
+      "outputPerMTokUsd": 20,
+      "cachedInputPerMTokUsd": 0.2,
+      "cacheWritePerMTokUsd": 5,
+      "as_of": "2026-12-30",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     "claude-sonnet-4-5": {
@@ -72,7 +103,7 @@
       "outputPerMTokUsd": 15,
       "cachedInputPerMTokUsd": 0.30000000000000004,
       "cacheWritePerMTokUsd": 3.75,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     "claude-sonnet-4-6": {
@@ -80,7 +111,7 @@
       "outputPerMTokUsd": 15,
       "cachedInputPerMTokUsd": 0.30000000000000004,
       "cacheWritePerMTokUsd": 3.75,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     "claude-sonnet-5": {
@@ -88,7 +119,23 @@
       "outputPerMTokUsd": 10,
       "cachedInputPerMTokUsd": 0.2,
       "cacheWritePerMTokUsd": 2.5,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    "claude-sonnet-5-5": {
+      "inputPerMTokUsd": 2,
+      "outputPerMTokUsd": 10,
+      "cachedInputPerMTokUsd": 0.1,
+      "cacheWritePerMTokUsd": 2.5,
+      "as_of": "2026-12-30",
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    "claude-sonnet-5-6": {
+      "inputPerMTokUsd": 2,
+      "outputPerMTokUsd": 10,
+      "cachedInputPerMTokUsd": 0.1,
+      "cacheWritePerMTokUsd": 2.5,
+      "as_of": "2026-12-30",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     "codex-mini-latest": {
@@ -96,7 +143,7 @@
       "outputPerMTokUsd": 6,
       "cachedInputPerMTokUsd": 0.15000000000000002,
       "cacheWritePerMTokUsd": 1.875,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "deepseek-chat": {
@@ -200,7 +247,7 @@
       "outputPerMTokUsd": 30,
       "cachedInputPerMTokUsd": 1,
       "cacheWritePerMTokUsd": 12.5,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-4.1": {
@@ -208,7 +255,7 @@
       "outputPerMTokUsd": 8,
       "cachedInputPerMTokUsd": 0.5,
       "cacheWritePerMTokUsd": 2.5,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-4.1-mini": {
@@ -216,7 +263,7 @@
       "outputPerMTokUsd": 1.6,
       "cachedInputPerMTokUsd": 0.1,
       "cacheWritePerMTokUsd": 0.5,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-4o": {
@@ -224,7 +271,7 @@
       "outputPerMTokUsd": 10,
       "cachedInputPerMTokUsd": 1.25,
       "cacheWritePerMTokUsd": 3.125,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-4o-mini": {
@@ -232,7 +279,7 @@
       "outputPerMTokUsd": 0.6,
       "cachedInputPerMTokUsd": 0.075,
       "cacheWritePerMTokUsd": 0.1875,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-5": {
@@ -240,7 +287,7 @@
       "outputPerMTokUsd": 10,
       "cachedInputPerMTokUsd": 0.125,
       "cacheWritePerMTokUsd": 1.5625,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-5-codex": {
@@ -248,7 +295,7 @@
       "outputPerMTokUsd": 10,
       "cachedInputPerMTokUsd": 0.125,
       "cacheWritePerMTokUsd": 1.5625,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-5-mini": {
@@ -256,7 +303,7 @@
       "outputPerMTokUsd": 2,
       "cachedInputPerMTokUsd": 0.025,
       "cacheWritePerMTokUsd": 0.3125,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-5-nano": {
@@ -264,7 +311,7 @@
       "outputPerMTokUsd": 0.4,
       "cachedInputPerMTokUsd": 0.005,
       "cacheWritePerMTokUsd": 0.0625,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-5-pro": {
@@ -272,7 +319,7 @@
       "outputPerMTokUsd": 120,
       "cachedInputPerMTokUsd": null,
       "cacheWritePerMTokUsd": 18.75,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-5.1": {
@@ -280,7 +327,7 @@
       "outputPerMTokUsd": 10,
       "cachedInputPerMTokUsd": 0.125,
       "cacheWritePerMTokUsd": 1.5625,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-5.2": {
@@ -288,7 +335,7 @@
       "outputPerMTokUsd": 14,
       "cachedInputPerMTokUsd": 0.175,
       "cacheWritePerMTokUsd": 2.1875,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-5.2-pro": {
@@ -296,7 +343,7 @@
       "outputPerMTokUsd": 168,
       "cachedInputPerMTokUsd": null,
       "cacheWritePerMTokUsd": 26.25,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-5.3-codex": {
@@ -312,7 +359,7 @@
       "outputPerMTokUsd": 15,
       "cachedInputPerMTokUsd": 0.25,
       "cacheWritePerMTokUsd": 3.125,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
@@ -327,7 +374,7 @@
       "outputPerMTokUsd": 4.5,
       "cachedInputPerMTokUsd": 0.075,
       "cacheWritePerMTokUsd": 0.9375,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-5.4-nano": {
@@ -335,7 +382,7 @@
       "outputPerMTokUsd": 1.25,
       "cachedInputPerMTokUsd": 0.02,
       "cacheWritePerMTokUsd": 0.25,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "gpt-5.4-pro": {
@@ -343,7 +390,7 @@
       "outputPerMTokUsd": 180,
       "cachedInputPerMTokUsd": null,
       "cacheWritePerMTokUsd": 37.5,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
@@ -358,7 +405,7 @@
       "outputPerMTokUsd": 30,
       "cachedInputPerMTokUsd": 0.5,
       "cacheWritePerMTokUsd": 6.25,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
@@ -373,7 +420,7 @@
       "outputPerMTokUsd": 180,
       "cachedInputPerMTokUsd": null,
       "cacheWritePerMTokUsd": 37.5,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
@@ -388,7 +435,7 @@
       "outputPerMTokUsd": 1.2,
       "cachedInputPerMTokUsd": 0.02,
       "cacheWritePerMTokUsd": null,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
@@ -399,17 +446,17 @@
       }
     },
     "gpt-5.6-sol": {
-      "inputPerMTokUsd": 4,
-      "outputPerMTokUsd": 20,
-      "cachedInputPerMTokUsd": 0.4,
+      "inputPerMTokUsd": 5,
+      "outputPerMTokUsd": 30,
+      "cachedInputPerMTokUsd": 0.5,
       "cacheWritePerMTokUsd": null,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
-        "inputPerMTokUsd": 8,
-        "outputPerMTokUsd": 30,
-        "cachedInputPerMTokUsd": 0.8,
+        "inputPerMTokUsd": 10,
+        "outputPerMTokUsd": 45,
+        "cachedInputPerMTokUsd": 1,
         "cacheWritePerMTokUsd": null
       }
     },
@@ -418,7 +465,7 @@
       "outputPerMTokUsd": 12,
       "cachedInputPerMTokUsd": 0.2,
       "cacheWritePerMTokUsd": null,
-      "as_of": "2026-11-16",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
@@ -433,7 +480,7 @@
       "outputPerMTokUsd": 50,
       "cachedInputPerMTokUsd": 1,
       "cacheWritePerMTokUsd": null,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
@@ -448,7 +495,7 @@
       "outputPerMTokUsd": 0.5,
       "cachedInputPerMTokUsd": 0.01,
       "cacheWritePerMTokUsd": null,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
@@ -463,7 +510,7 @@
       "outputPerMTokUsd": 10,
       "cachedInputPerMTokUsd": 0.2,
       "cacheWritePerMTokUsd": null,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
@@ -478,7 +525,7 @@
       "outputPerMTokUsd": 10,
       "cachedInputPerMTokUsd": 0.1,
       "cacheWritePerMTokUsd": null,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
@@ -493,13 +540,58 @@
       "outputPerMTokUsd": 5,
       "cachedInputPerMTokUsd": 0.05,
       "cacheWritePerMTokUsd": null,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing",
       "long_context": {
         "threshold_input_tokens": 272000,
         "inputPerMTokUsd": 2,
         "outputPerMTokUsd": 7.5,
         "cachedInputPerMTokUsd": 0.1,
+        "cacheWritePerMTokUsd": null
+      }
+    },
+    "gpt-6.2-astra": {
+      "inputPerMTokUsd": 8,
+      "outputPerMTokUsd": 40,
+      "cachedInputPerMTokUsd": 0.4,
+      "cacheWritePerMTokUsd": null,
+      "as_of": "2026-12-30",
+      "source": "https://developers.openai.com/api/docs/pricing",
+      "long_context": {
+        "threshold_input_tokens": 272000,
+        "inputPerMTokUsd": 16,
+        "outputPerMTokUsd": 60,
+        "cachedInputPerMTokUsd": 0.8,
+        "cacheWritePerMTokUsd": null
+      }
+    },
+    "gpt-6.2-sol": {
+      "inputPerMTokUsd": 2,
+      "outputPerMTokUsd": 10,
+      "cachedInputPerMTokUsd": 0.1,
+      "cacheWritePerMTokUsd": null,
+      "as_of": "2026-12-30",
+      "source": "https://developers.openai.com/api/docs/pricing",
+      "long_context": {
+        "threshold_input_tokens": 272000,
+        "inputPerMTokUsd": 4,
+        "outputPerMTokUsd": 15,
+        "cachedInputPerMTokUsd": 0.2,
+        "cacheWritePerMTokUsd": null
+      }
+    },
+    "gpt-6.3-astra": {
+      "inputPerMTokUsd": 8,
+      "outputPerMTokUsd": 40,
+      "cachedInputPerMTokUsd": 0.4,
+      "cacheWritePerMTokUsd": null,
+      "as_of": "2026-12-30",
+      "source": "https://developers.openai.com/api/docs/pricing",
+      "long_context": {
+        "threshold_input_tokens": 272000,
+        "inputPerMTokUsd": 16,
+        "outputPerMTokUsd": 60,
+        "cachedInputPerMTokUsd": 0.8,
         "cacheWritePerMTokUsd": null
       }
     },
@@ -588,7 +680,7 @@
       "outputPerMTokUsd": 60,
       "cachedInputPerMTokUsd": 1.5,
       "cacheWritePerMTokUsd": 18.75,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "o1-mini": {
@@ -596,7 +688,7 @@
       "outputPerMTokUsd": 4.4,
       "cachedInputPerMTokUsd": 0.11000000000000001,
       "cacheWritePerMTokUsd": 1.375,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "o3": {
@@ -604,7 +696,7 @@
       "outputPerMTokUsd": 8,
       "cachedInputPerMTokUsd": 0.5,
       "cacheWritePerMTokUsd": 2.5,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "o3-mini": {
@@ -612,7 +704,7 @@
       "outputPerMTokUsd": 4.4,
       "cachedInputPerMTokUsd": 0.11000000000000001,
       "cacheWritePerMTokUsd": 1.375,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "o3-pro": {
@@ -620,7 +712,7 @@
       "outputPerMTokUsd": 80,
       "cachedInputPerMTokUsd": null,
       "cacheWritePerMTokUsd": 25,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "o4-mini": {
@@ -628,7 +720,7 @@
       "outputPerMTokUsd": 4.4,
       "cachedInputPerMTokUsd": 0.11000000000000001,
       "cacheWritePerMTokUsd": 1.375,
-      "as_of": "2026-11-04",
+      "as_of": "2026-12-30",
       "source": "https://developers.openai.com/api/docs/pricing"
     },
     "qwen-2.5-coder-32b-instruct": {
