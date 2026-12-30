@@ -1072,7 +1072,9 @@ def parse_args() -> argparse.Namespace:
         default=ESTIMATOR_LEGACY,
         help=(
             "Route success estimator stored with the model (HOK-3400). 'shrunk' puts "
-            "exact-route and role-level estimates on one scale."
+            "exact-route and role-level estimates on one scale. 'coder_gated' scores "
+            "a route by its coder's full history and holds lowest_cost to coders near "
+            "the best proven one."
         ),
     )
     parser.add_argument(

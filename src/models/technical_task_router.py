@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import product
 from typing import Any
 
@@ -43,7 +43,22 @@ BORROWED_EVIDENCE_WEIGHT = 0.75
 #           role-level prior by its support; the prior uses the same success definition.
 ESTIMATOR_LEGACY = "legacy"
 ESTIMATOR_SHRUNK = "shrunk"
-ESTIMATORS = (ESTIMATOR_LEGACY, ESTIMATOR_SHRUNK)
+#   coder_gated: a route is as good as its coder (or its last stage when nothing is
+#           coded). Uses the plain success rate over the model's whole recency-weighted
+#           history, and lowest_cost only accepts coders close to the best proven one.
+ESTIMATOR_CODER_GATED = "coder_gated"
+ESTIMATORS = (ESTIMATOR_LEGACY, ESTIMATOR_SHRUNK, ESTIMATOR_CODER_GATED)
+# coder_gated: lowest_cost accepts coders within this many success points of the best
+# proven coder in the allowed pool. Relative, because absolute success rates drift.
+CODER_GATE_MARGIN = 0.10
+# Outcomes needed before a coder is proven. Unproven coders neither pass nor set the bar.
+CODER_GATE_MIN_EVIDENCE = 10.0
+# An outcome this many days older than the newest one counts half.
+HISTORY_HALF_LIFE_DAYS = 45.0
+# Pseudo-counts: a model's history is shrunk toward the overall success rate, and its
+# results on similar tasks are shrunk toward its history.
+HISTORY_PRIOR_STRENGTH = 10.0
+NEIGHBOR_PRIOR_STRENGTH = 5.0
 # Pseudo-count for the role-level prior; the same evidence threshold as exploration.
 ROUTE_PRIOR_STRENGTH = float(EXPLORATION_MIN_DIRECT_SUPPORT)
 # Exact-route success blends outcome and quality score with these weights; the shrunk
@@ -198,6 +213,9 @@ class StrategyCandidate:
     support: int
     rationale: str
     role_evidence: dict[str, dict[str, Any]]
+    # coder_gated only: whether the route's coder is close enough to the best proven
+    # coder for lowest_cost. None under the other estimators.
+    passes_coder_gate: bool | None = None
 
     def to_dict(self: StrategyCandidate) -> dict[str, Any]:
         """Return a public response-friendly strategy mapping."""
@@ -215,6 +233,52 @@ class StrategyCandidate:
             "rationale": self.rationale,
             "role_evidence": self.role_evidence,
         }
+
+
+@dataclass(frozen=True)
+class _ModelHistory:
+    """One model's success estimate for a role, from all of its outcomes."""
+
+    model_id: str
+    success: float
+    evidence: float
+
+    @property
+    def proven(self: _ModelHistory) -> bool:
+        """Return whether there are enough outcomes to trust the estimate."""
+        return self.evidence >= CODER_GATE_MIN_EVIDENCE
+
+
+@dataclass(frozen=True)
+class _CoderGate:
+    """Success estimates for the role that decides a route, and the lowest_cost bar."""
+
+    role: str
+    histories: dict[str, _ModelHistory]
+    best: _ModelHistory | None
+
+    def passes(self: _CoderGate, model_id: str) -> bool:
+        """Return whether *model_id* is proven and close enough to the best proven model."""
+        history = self.histories.get(model_id)
+        if self.best is None or history is None or not history.proven:
+            return False
+        return history.success >= self.best.success - CODER_GATE_MARGIN
+
+    def explain(self: _CoderGate, model_id: str) -> str:
+        """Return a rationale sentence for *model_id*."""
+        history = self.histories[model_id]
+        text = (
+            f" {self.role.capitalize()} {model_id} succeeds an estimated "
+            f"{history.success:.0%} of the time ({history.evidence:g} outcomes)"
+        )
+        if self.best is None:
+            return f"{text}; no allowed {self.role} has enough outcomes to compare with."
+        verdict = "passes" if self.passes(model_id) else "misses"
+        return (
+            f"{text} and {verdict} the lowest_cost bar of "
+            f"{self.best.success - CODER_GATE_MARGIN:.0%} "
+            f"(best proven: {self.best.model_id}, {self.best.success:.0%})."
+        )
 
 
 @dataclass(frozen=True)
@@ -250,6 +314,7 @@ class TechnicalTaskRouterModel(mlflow.pyfunc.PythonModel):
         self._prices: dict[str, dict[str, float | None]] = {}
         self._dataset_role_profiles: dict[str, tuple[float, float, float] | None] = {}
         self._profile_cache: tuple[pd.DataFrame, dict[str, Any]] | None = None
+        self._outcome_cache: tuple[pd.DataFrame, pd.DataFrame] | None = None
         self._global_defaults: dict[str, RoleChoice] = {}
 
     def __getstate__(self: TechnicalTaskRouterModel) -> dict[str, Any]:
@@ -297,6 +362,7 @@ class TechnicalTaskRouterModel(mlflow.pyfunc.PythonModel):
         self._prices = dict(state.get("prices_state") or {})
         self._dataset_role_profiles = {}
         self._profile_cache = None
+        self._outcome_cache = None
 
         if "dataset_state" in state:
             dataset_state = state["dataset_state"]
@@ -492,12 +558,16 @@ class TechnicalTaskRouterModel(mlflow.pyfunc.PythonModel):
         features: dict[str, Any],
     ) -> list[StrategyCandidate]:
         stages = features["workflow_stages"]
+        gate = self._coder_gate(neighbors, features)
         role_options: dict[str, list[RoleChoice | None]] = {}
         for role in ROLE_COLUMNS:
             if ROLE_STAGES[role] not in stages:
                 role_options[role] = [None]
                 continue
             allowed_models = _role_allowed_models(role, features)
+            if gate is not None and role == gate.role:
+                role_options[role] = self._gated_shortlist(gate, neighbors, features)
+                continue
             ranked = self._rank_role(role, neighbors, features, allowed_models)
             if not ranked:
                 ranked = self._rank_role(role, self._dataset, features, allowed_models)
@@ -536,10 +606,126 @@ class TechnicalTaskRouterModel(mlflow.pyfunc.PythonModel):
                         reviewer_choice,
                         price_cost=price_cost,
                         estimator=self.estimator,
+                        gate=gate,
                     )
                 )
-        candidates.extend(self._cheap_strategy_candidates(neighbors, features, role_options, seen))
+        candidates.extend(
+            self._cheap_strategy_candidates(neighbors, features, role_options, seen, gate)
+        )
         return candidates
+
+    def _outcomes(self: TechnicalTaskRouterModel) -> pd.DataFrame:
+        """Per-row ``success`` and recency ``weight`` for the whole dataset, memoized.
+
+        Age is measured from the newest outcome, not the clock, so a model version
+        always gives the same answer.
+        """
+        dataset = self._dataset
+        if dataset is None:
+            raise RuntimeError("TechnicalTaskRouterModel.load_context() has not been called")
+        cache = getattr(self, "_outcome_cache", None)
+        if cache is None or cache[0] is not dataset:
+            weight = pd.Series(1.0, index=dataset.index)
+            if "timestamp" in dataset.columns:
+                observed = pd.to_datetime(
+                    dataset["timestamp"], utc=True, errors="coerce", format="ISO8601"
+                )
+                if observed.notna().any():
+                    # An undated row is treated as old as the oldest dated one.
+                    age = observed.max() - observed.fillna(observed.min())
+                    weight = 0.5 ** (age.dt.total_seconds() / 86400.0 / HISTORY_HALF_LIFE_DAYS)
+            success = dataset["completed_successfully"].map(_coerce_bool).astype(float)
+            cache = (dataset, pd.DataFrame({"success": success, "weight": weight}))
+            self._outcome_cache = cache
+        return cache[1]
+
+    def _coder_gate(
+        self: TechnicalTaskRouterModel,
+        neighbors: pd.DataFrame,
+        features: dict[str, Any],
+    ) -> _CoderGate | None:
+        """Estimate every allowed coder from its full history; None for other estimators.
+
+        Estimates go overall rate -> model history -> model on similar tasks, each step
+        shrunk toward the one before, so one or two similar tasks can't replace a
+        model's record.
+        """
+        if getattr(self, "estimator", ESTIMATOR_LEGACY) != ESTIMATOR_CODER_GATED:
+            return None
+        stages = features["workflow_stages"]
+        role = next(r for r in ("coder", "reviewer", "planner") if ROLE_STAGES[r] in stages)
+        outcomes = self._outcomes()
+        success, recency = outcomes["success"], outcomes["weight"]
+        used = self._dataset[ROLE_COLUMNS[role]].astype(str)
+        allowed = _unique_ordered(_role_allowed_models(role, features)) or sorted(set(used) - {""})
+        overall = float((success * recency).sum() / recency.sum())
+        is_neighbor = outcomes.index.isin(neighbors.index)
+        histories: dict[str, _ModelHistory] = {}
+        for model_id in allowed:
+            # Same borrowing rule as _effective_role_evidence: a retired model's rows
+            # count for its successor, unless the retired model is itself allowed.
+            relevance = {
+                source: 1.0
+                if source == model_id
+                else BORROWED_EVIDENCE_WEIGHT
+                if source not in allowed and model_id in _successor_candidates(source)
+                else 0.0
+                for source in used.unique()
+            }
+            evidence = used.map(relevance)
+            weight = evidence * recency
+            wins = weight * success
+            history = (wins.sum() + HISTORY_PRIOR_STRENGTH * overall) / (
+                weight.sum() + HISTORY_PRIOR_STRENGTH
+            )
+            estimate = (wins[is_neighbor].sum() + NEIGHBOR_PRIOR_STRENGTH * history) / (
+                weight[is_neighbor].sum() + NEIGHBOR_PRIOR_STRENGTH
+            )
+            histories[model_id] = _ModelHistory(
+                model_id, round(float(estimate), 6), float(evidence.sum())
+            )
+        proven = [history for history in histories.values() if history.proven]
+        best = max(proven, key=lambda h: (h.success, h.evidence, h.model_id), default=None)
+        return _CoderGate(role, histories, best)
+
+    def _gated_choice(
+        self: TechnicalTaskRouterModel,
+        gate: _CoderGate,
+        model_id: str,
+        neighbors: pd.DataFrame,
+        features: dict[str, Any],
+    ) -> RoleChoice:
+        """Role choice for *model_id* carrying the gate's estimate."""
+        history = gate.histories[model_id]
+        return replace(
+            self._evidence_or_prior_choice(gate.role, model_id, neighbors, features),
+            score=history.success,
+            expected_success=history.success,
+            route_success=history.success,
+            exploratory=not history.proven,
+        )
+
+    def _gated_shortlist(
+        self: TechnicalTaskRouterModel,
+        gate: _CoderGate,
+        neighbors: pd.DataFrame,
+        features: dict[str, Any],
+    ) -> list[RoleChoice | None]:
+        """Return the three most successful coders; unproven ones only when none is proven."""
+        proven = [history for history in gate.histories.values() if history.proven]
+        ranked = sorted(
+            proven or gate.histories.values(), key=lambda h: (-h.success, -h.evidence, h.model_id)
+        )
+        preferred = _parse_json_list(features.get("preferred_models"))
+        top = {h.model_id for h in ranked[:3]} | {
+            h.model_id for h in ranked if h.model_id in preferred
+        }
+        choices = [
+            self._gated_choice(gate, h.model_id, neighbors, features)
+            for h in ranked
+            if h.model_id in top
+        ]
+        return list(_apply_preference_bonus(choices, preferred)[:3])
 
     def _cheap_strategy_candidates(
         self: TechnicalTaskRouterModel,
@@ -547,13 +733,15 @@ class TechnicalTaskRouterModel(mlflow.pyfunc.PythonModel):
         features: dict[str, Any],
         role_options: dict[str, list[RoleChoice | None]],
         seen: set[tuple[str | None, str | None, str | None]],
+        gate: _CoderGate | None = None,
     ) -> list[StrategyCandidate]:
         """lowest_cost candidates built from the cheapest priced models per role (HOK-3401).
 
         The quality shortlist alone never surfaces cheap models, even when the
         caller allows them. For each role this adds the CHEAP_CANDIDATES_PER_ROLE
         lowest token-cost models from the allowed pool, combined with the top
-        quality choice, and scores those routes for lowest_cost only.
+        quality choice, and scores those routes for lowest_cost only. Under
+        coder_gated the added coders are the cheapest ones that pass the bar.
         """
         if not self._prices:
             return []
@@ -567,14 +755,17 @@ class TechnicalTaskRouterModel(mlflow.pyfunc.PythonModel):
             allowed = _role_allowed_models(role, features)
             already = {choice.model_id for choice in quality if choice is not None}
             priced = []
+            gated = gate is not None and role == gate.role
             for model_id in allowed:
-                if model_id in already:
+                if model_id in already or (gated and not gate.passes(model_id)):
                     continue
                 cost = self._price_role_cost(role, model_id, neighbors)
                 if cost is not None:
                     priced.append((cost, model_id))
             cheap = [
-                self._evidence_or_prior_choice(role, model_id, neighbors, features)
+                self._gated_choice(gate, model_id, neighbors, features)
+                if gated
+                else self._evidence_or_prior_choice(role, model_id, neighbors, features)
                 for _, model_id in sorted(priced)[:CHEAP_CANDIDATES_PER_ROLE]
             ]
             options[role] = [quality[0], *cheap]
@@ -602,6 +793,7 @@ class TechnicalTaskRouterModel(mlflow.pyfunc.PythonModel):
                     reviewer_choice,
                     price_cost=self._price_route_cost(choices, neighbors),
                     estimator=self.estimator,
+                    gate=gate,
                 )
             )
         return candidates
@@ -784,6 +976,14 @@ class TechnicalTaskRouterModel(mlflow.pyfunc.PythonModel):
             lambda row: _similarity(features, row.to_dict()),
             axis=1,
         )
+        if getattr(self, "estimator", ESTIMATOR_LEGACY) == ESTIMATOR_CODER_GATED:
+            # Ties are common, and breaking them by outcome fills the neighborhood with
+            # successes. Newest first instead.
+            dataset["_recency"] = self._outcomes()["weight"]
+            order = dataset.sort_values(
+                by=["_similarity", "_recency"], ascending=[False, False], kind="stable"
+            )
+            return order.head(max(1, self.k_neighbors)).drop(columns="_recency")
         neighbors = dataset.sort_values(
             by=["_similarity", "completed_successfully", "score"],
             ascending=[False, False, False],
@@ -1190,6 +1390,7 @@ def _estimate_strategy(
     *,
     price_cost: float | None = None,
     estimator: str = ESTIMATOR_LEGACY,
+    gate: _CoderGate | None = None,
 ) -> StrategyCandidate:
     role_choices = {
         "planner": planner_choice,
@@ -1198,7 +1399,11 @@ def _estimate_strategy(
     }
     matched = _matching_strategy_rows(neighbors, role_choices)
     support = int(len(matched))
-    success = _estimate_success_under_budget(matched, role_choices, estimator=estimator)
+    gate_model = role_choices[gate.role].model_id if gate and role_choices[gate.role] else None
+    if gate is not None and gate_model is not None:
+        success = gate.histories[gate_model].success
+    else:
+        success = _estimate_success_under_budget(matched, role_choices, estimator=estimator)
     cost = _estimate_strategy_cost(matched, role_choices, features)
     cost_basis = "observed"
     if price_cost is not None and support < PRICE_COST_MIN_EXACT_SUPPORT:
@@ -1206,7 +1411,9 @@ def _estimate_strategy(
         cost_basis = "token-price"
     duration = _estimate_strategy_duration(matched)
     confidence = _estimate_strategy_confidence(neighbors, role_choices, support)
-    if estimator == ESTIMATOR_SHRUNK:
+    if gate_model is not None:
+        evidence_kind = f"the {gate.role}'s full outcome history"
+    elif estimator == ESTIMATOR_SHRUNK:
         evidence_kind = "exact-route evidence shrunk toward the role-level prior"
     else:
         evidence_kind = "exact-route evidence" if support else "role-level fallback evidence"
@@ -1217,6 +1424,8 @@ def _estimate_strategy(
     )
     if cost_basis == "token-price":
         rationale += " Cost estimated from typical role token usage x model price."
+    if gate is not None and gate_model is not None:
+        rationale += gate.explain(gate_model)
     exploratory = sorted(
         choice.model_id
         for choice in role_choices.values()
@@ -1240,6 +1449,7 @@ def _estimate_strategy(
         support=support,
         rationale=rationale,
         role_evidence=_strategy_role_evidence(role_choices),
+        passes_coder_gate=gate.passes(gate_model) if gate and gate_model else None,
     )
 
 
@@ -1402,6 +1612,17 @@ def _strategy_sort_key(
     duration = candidate.estimated_duration_seconds
     duration_sort = duration if duration is not None else float("inf")
     route_tie_breaker = _strategy_tie_breaker(candidate)
+    if objective == "lowest_cost" and candidate.passes_coder_gate is not None:
+        # When no coder passes, cost stops being the primary key: best success first.
+        passes = candidate.passes_coder_gate
+        return (
+            not passes,
+            0.0 if passes else -candidate.estimated_success_under_budget,
+            candidate.estimated_cost_usd,
+            -candidate.estimated_success_under_budget,
+            -candidate.confidence,
+            *route_tie_breaker,
+        )
     if objective == "lowest_cost":
         return (
             candidate.estimated_success_under_budget < LOWEST_COST_SUCCESS_FLOOR,

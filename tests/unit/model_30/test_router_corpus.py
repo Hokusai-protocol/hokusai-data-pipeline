@@ -410,3 +410,14 @@ def test_freeze_ids_must_carry_their_date(tmp_path: Path) -> None:
             recovered_usage=None,
             freeze_id="wavemill",
         )
+
+
+def test_builder_drops_contributions_without_routing_evidence() -> None:
+    good = _contribution("singleHarness")
+    single_pool = _contribution("singleHarness", fidelity_tier="non_ranking")
+    no_outcome = {**_contribution("singleHarness"), "success": None}
+    failure = {**_contribution("singleHarness"), "success": False}
+    frozen = {**_frozen("wavemill-2026-11-04", "a"), "success": None}
+    kept, dropped = builder.trainable_rows([good, single_pool, no_outcome, failure, frozen])
+    assert kept == [good, failure, frozen]
+    assert dropped == {"non_ranking": 1, "no_outcome": 1}
