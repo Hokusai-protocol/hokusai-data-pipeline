@@ -507,9 +507,10 @@
       "family": "gpt",
       "role_eligibility": ["planner", "coder", "reviewer"],
       "priority_tier": "anchor",
-      "status": "active",
+      "status": "deprecated",
       "minimum_direct_evidence_target": 20,
-      "minimum_eval_attempts_target": 40
+      "minimum_eval_attempts_target": 40,
+      "notes": "OpenAI shut gpt-5 down on 2026-12-11 and names gpt-6.2-sol as its replacement (https://developers.openai.com/api/docs/deprecations). Not served; requests naming it resolve to gpt-6.2-sol through the lineage map."
     },
     {
       "model_id": "openai/gpt-5-mini",
@@ -518,9 +519,10 @@
       "family": "gpt",
       "role_eligibility": ["coder", "reviewer"],
       "priority_tier": "low_cost_challenger",
-      "status": "active",
+      "status": "deprecated",
       "minimum_direct_evidence_target": 20,
-      "minimum_eval_attempts_target": 40
+      "minimum_eval_attempts_target": 40,
+      "notes": "OpenAI shut gpt-5-mini down on 2026-12-11 and names gpt-6.1-terra as its replacement (https://developers.openai.com/api/docs/deprecations). Not served; requests naming it resolve to gpt-6.1-terra through the lineage map."
     },
     {
       "model_id": "deepseek/deepseek-reasoner",
@@ -711,6 +713,136 @@
       "minimum_direct_evidence_target": 30,
       "minimum_eval_attempts_target": 60,
       "notes": "In Wavemill's routing pools but missing from the allowlist, so serving dropped it (HOK-3427). No catalog price: it has eval records, so training keeps their rates."
+    },
+    {
+      "model_id": "anthropic/claude-fable-5.2",
+      "aliases": ["claude-fable-5-2"],
+      "provider": "anthropic",
+      "family": "claude",
+      "role_eligibility": ["planner", "coder", "reviewer"],
+      "priority_tier": "anchor",
+      "status": "active",
+      "context_length": 1000000,
+      "minimum_direct_evidence_target": 20,
+      "minimum_eval_attempts_target": 40,
+      "notes": "Context per https://platform.claude.com/docs/en/models/overview, read 2026-12-30. Rates come from the SDK-published token price table. No direct eval evidence yet."
+    },
+    {
+      "model_id": "anthropic/claude-opus-5.6",
+      "aliases": ["claude-opus-5-6"],
+      "provider": "anthropic",
+      "family": "claude",
+      "role_eligibility": ["planner", "coder", "reviewer"],
+      "priority_tier": "anchor",
+      "status": "active",
+      "context_length": 1000000,
+      "minimum_direct_evidence_target": 20,
+      "minimum_eval_attempts_target": 40,
+      "notes": "Context per https://platform.claude.com/docs/en/models/overview, read 2026-12-30. Rates come from the SDK-published token price table. No direct eval evidence yet."
+    },
+    {
+      "model_id": "anthropic/claude-sonnet-5.6",
+      "aliases": ["claude-sonnet-5-6"],
+      "provider": "anthropic",
+      "family": "claude",
+      "role_eligibility": ["planner", "coder", "reviewer"],
+      "priority_tier": "anchor",
+      "status": "active",
+      "context_length": 1000000,
+      "minimum_direct_evidence_target": 20,
+      "minimum_eval_attempts_target": 40,
+      "notes": "Context per https://platform.claude.com/docs/en/models/overview, read 2026-12-30. Rates come from the SDK-published token price table. No direct eval evidence yet."
+    },
+    {
+      "model_id": "anthropic/claude-sonnet-5.5",
+      "aliases": ["claude-sonnet-5-5"],
+      "provider": "anthropic",
+      "family": "claude",
+      "role_eligibility": ["planner", "coder", "reviewer"],
+      "priority_tier": "anchor",
+      "status": "active",
+      "context_length": 1000000,
+      "minimum_direct_evidence_target": 20,
+      "minimum_eval_attempts_target": 40,
+      "notes": "Context per https://platform.claude.com/docs/en/models/overview, read 2026-12-30. Rates come from the SDK-published token price table. No direct eval evidence yet."
+    },
+    {
+      "model_id": "anthropic/claude-haiku-5.5",
+      "aliases": ["claude-haiku-5-5"],
+      "provider": "anthropic",
+      "family": "claude",
+      "role_eligibility": ["reviewer"],
+      "priority_tier": "low_cost_challenger",
+      "status": "active",
+      "context_length": 1000000,
+      "minimum_direct_evidence_target": 20,
+      "minimum_eval_attempts_target": 40,
+      "notes": "Context per https://platform.claude.com/docs/en/models/overview, read 2026-12-30. Prompts over 100K tokens cost 5x. Reviewer only until it has coder outcomes: at $0.10/$0.50 with no history, lowest_cost would pick it as coder for every task. Rates come from the SDK-published token price table. No direct eval evidence yet."
+    },
+    {
+      "model_id": "openai/gpt-6.3-astra",
+      "aliases": ["gpt-6.3-astra"],
+      "provider": "openai",
+      "family": "gpt",
+      "role_eligibility": ["planner", "coder", "reviewer"],
+      "priority_tier": "anchor",
+      "status": "active",
+      "context_length": 1050000,
+      "minimum_direct_evidence_target": 20,
+      "minimum_eval_attempts_target": 40,
+      "notes": "Context per https://developers.openai.com/api/docs/models/gpt-6.3-astra, read 2026-12-30. Rates come from the SDK-published token price table. No direct eval evidence yet."
+    },
+    {
+      "model_id": "openai/gpt-6.2-astra",
+      "aliases": ["gpt-6.2-astra"],
+      "provider": "openai",
+      "family": "gpt",
+      "role_eligibility": ["planner", "coder", "reviewer"],
+      "priority_tier": "anchor",
+      "status": "active",
+      "context_length": 1050000,
+      "minimum_direct_evidence_target": 20,
+      "minimum_eval_attempts_target": 40,
+      "notes": "Context per https://developers.openai.com/api/docs/models/gpt-6.2-astra, read 2026-12-30. Rates come from the SDK-published token price table. No direct eval evidence yet."
+    },
+    {
+      "model_id": "openai/gpt-6-astra",
+      "aliases": ["gpt-6-astra"],
+      "provider": "openai",
+      "family": "gpt",
+      "role_eligibility": ["planner", "coder", "reviewer"],
+      "priority_tier": "anchor",
+      "status": "active",
+      "context_length": 1050000,
+      "minimum_direct_evidence_target": 20,
+      "minimum_eval_attempts_target": 40,
+      "notes": "Context per https://developers.openai.com/api/docs/models/gpt-6-astra, read 2026-12-30. Rates come from the SDK-published token price table. No direct eval evidence yet."
+    },
+    {
+      "model_id": "openai/gpt-6.2-sol",
+      "aliases": ["gpt-6.2-sol"],
+      "provider": "openai",
+      "family": "gpt",
+      "role_eligibility": ["planner", "coder", "reviewer"],
+      "priority_tier": "anchor",
+      "status": "active",
+      "context_length": 1050000,
+      "minimum_direct_evidence_target": 20,
+      "minimum_eval_attempts_target": 40,
+      "notes": "Context per https://developers.openai.com/api/docs/models/gpt-6.2-sol, read 2026-12-30. Rates come from the SDK-published token price table. No direct eval evidence yet."
+    },
+    {
+      "model_id": "openai/gpt-6.1-sol",
+      "aliases": ["gpt-6.1-sol"],
+      "provider": "openai",
+      "family": "gpt",
+      "role_eligibility": ["planner", "coder", "reviewer"],
+      "priority_tier": "anchor",
+      "status": "active",
+      "context_length": 1050000,
+      "minimum_direct_evidence_target": 20,
+      "minimum_eval_attempts_target": 40,
+      "notes": "Context per https://developers.openai.com/api/docs/models/gpt-6.1-sol, read 2026-12-30. Rates come from the SDK-published token price table. No direct eval evidence yet."
     }
   ]
 }

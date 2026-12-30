@@ -42,6 +42,44 @@
     {
       "label": "ordinary",
       "input": {
+        "model": "claude-fable-5-2",
+        "inputTokens": 1000,
+        "outputTokens": 200
+      },
+      "expected_usd": 0.016
+    },
+    {
+      "label": "cache_read",
+      "input": {
+        "model": "claude-fable-5-2",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000
+      },
+      "expected_usd": 0.0168
+    },
+    {
+      "label": "cache_write",
+      "input": {
+        "model": "claude-fable-5-2",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheCreationTokens": 500
+      },
+      "expected_usd": 0.021
+    },
+    {
+      "label": "zero",
+      "input": {
+        "model": "claude-fable-5-2",
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "expected_usd": 0
+    },
+    {
+      "label": "ordinary",
+      "input": {
         "model": "claude-haiku-4-5",
         "inputTokens": 1000,
         "outputTokens": 200
@@ -76,6 +114,66 @@
         "outputTokens": 0
       },
       "expected_usd": 0
+    },
+    {
+      "label": "ordinary",
+      "input": {
+        "model": "claude-haiku-5-5",
+        "inputTokens": 1000,
+        "outputTokens": 200
+      },
+      "expected_usd": 0.0002
+    },
+    {
+      "label": "cache_read",
+      "input": {
+        "model": "claude-haiku-5-5",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000
+      },
+      "expected_usd": 0.00024
+    },
+    {
+      "label": "cache_write",
+      "input": {
+        "model": "claude-haiku-5-5",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheCreationTokens": 500
+      },
+      "expected_usd": 0.000263
+    },
+    {
+      "label": "zero",
+      "input": {
+        "model": "claude-haiku-5-5",
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "expected_usd": 0
+    },
+    {
+      "label": "long_context",
+      "input": {
+        "model": "claude-haiku-5-5",
+        "inputTokens": 300000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000,
+        "requestScoped": false
+      },
+      "expected_usd": 0.03014
+    },
+    {
+      "label": "long_context",
+      "input": {
+        "model": "claude-haiku-5-5",
+        "inputTokens": 300000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000,
+        "requestScoped": true
+      },
+      "expected_usd": 0.1507
     },
     {
       "label": "ordinary",
@@ -270,6 +368,44 @@
     {
       "label": "ordinary",
       "input": {
+        "model": "claude-opus-5-6",
+        "inputTokens": 1000,
+        "outputTokens": 200
+      },
+      "expected_usd": 0.008
+    },
+    {
+      "label": "cache_read",
+      "input": {
+        "model": "claude-opus-5-6",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000
+      },
+      "expected_usd": 0.0088
+    },
+    {
+      "label": "cache_write",
+      "input": {
+        "model": "claude-opus-5-6",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheCreationTokens": 500
+      },
+      "expected_usd": 0.0105
+    },
+    {
+      "label": "zero",
+      "input": {
+        "model": "claude-opus-5-6",
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "expected_usd": 0
+    },
+    {
+      "label": "ordinary",
+      "input": {
         "model": "claude-sonnet-4-5",
         "inputTokens": 1000,
         "outputTokens": 200
@@ -376,6 +512,82 @@
       "label": "zero",
       "input": {
         "model": "claude-sonnet-5",
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "expected_usd": 0
+    },
+    {
+      "label": "ordinary",
+      "input": {
+        "model": "claude-sonnet-5-5",
+        "inputTokens": 1000,
+        "outputTokens": 200
+      },
+      "expected_usd": 0.004
+    },
+    {
+      "label": "cache_read",
+      "input": {
+        "model": "claude-sonnet-5-5",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000
+      },
+      "expected_usd": 0.0044
+    },
+    {
+      "label": "cache_write",
+      "input": {
+        "model": "claude-sonnet-5-5",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheCreationTokens": 500
+      },
+      "expected_usd": 0.00525
+    },
+    {
+      "label": "zero",
+      "input": {
+        "model": "claude-sonnet-5-5",
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "expected_usd": 0
+    },
+    {
+      "label": "ordinary",
+      "input": {
+        "model": "claude-sonnet-5-6",
+        "inputTokens": 1000,
+        "outputTokens": 200
+      },
+      "expected_usd": 0.004
+    },
+    {
+      "label": "cache_read",
+      "input": {
+        "model": "claude-sonnet-5-6",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000
+      },
+      "expected_usd": 0.0044
+    },
+    {
+      "label": "cache_write",
+      "input": {
+        "model": "claude-sonnet-5-6",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheCreationTokens": 500
+      },
+      "expected_usd": 0.00525
+    },
+    {
+      "label": "zero",
+      "input": {
+        "model": "claude-sonnet-5-6",
         "inputTokens": 0,
         "outputTokens": 0
       },
@@ -1790,7 +2002,7 @@
         "inputTokens": 1000,
         "outputTokens": 200
       },
-      "expected_usd": 0.008
+      "expected_usd": 0.011
     },
     {
       "label": "cache_read",
@@ -1800,7 +2012,7 @@
         "outputTokens": 200,
         "cacheReadTokens": 4000
       },
-      "expected_usd": 0.0096
+      "expected_usd": 0.013
     },
     {
       "label": "cache_write",
@@ -1830,7 +2042,7 @@
         "cacheReadTokens": 4000,
         "requestScoped": false
       },
-      "expected_usd": 1.2056
+      "expected_usd": 1.508
     },
     {
       "label": "long_context",
@@ -1841,7 +2053,7 @@
         "cacheReadTokens": 4000,
         "requestScoped": true
       },
-      "expected_usd": 2.4092
+      "expected_usd": 3.013
     },
     {
       "label": "ordinary",
@@ -2202,6 +2414,186 @@
         "requestScoped": true
       },
       "expected_usd": 0.6019
+    },
+    {
+      "label": "ordinary",
+      "input": {
+        "model": "gpt-6.2-astra",
+        "inputTokens": 1000,
+        "outputTokens": 200
+      },
+      "expected_usd": 0.016
+    },
+    {
+      "label": "cache_read",
+      "input": {
+        "model": "gpt-6.2-astra",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000
+      },
+      "expected_usd": 0.0176
+    },
+    {
+      "label": "cache_write",
+      "input": {
+        "model": "gpt-6.2-astra",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheCreationTokens": 500
+      },
+      "expected_usd": null
+    },
+    {
+      "label": "zero",
+      "input": {
+        "model": "gpt-6.2-astra",
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "expected_usd": 0
+    },
+    {
+      "label": "long_context",
+      "input": {
+        "model": "gpt-6.2-astra",
+        "inputTokens": 300000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000,
+        "requestScoped": false
+      },
+      "expected_usd": 2.4096
+    },
+    {
+      "label": "long_context",
+      "input": {
+        "model": "gpt-6.2-astra",
+        "inputTokens": 300000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000,
+        "requestScoped": true
+      },
+      "expected_usd": 4.8152
+    },
+    {
+      "label": "ordinary",
+      "input": {
+        "model": "gpt-6.2-sol",
+        "inputTokens": 1000,
+        "outputTokens": 200
+      },
+      "expected_usd": 0.004
+    },
+    {
+      "label": "cache_read",
+      "input": {
+        "model": "gpt-6.2-sol",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000
+      },
+      "expected_usd": 0.0044
+    },
+    {
+      "label": "cache_write",
+      "input": {
+        "model": "gpt-6.2-sol",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheCreationTokens": 500
+      },
+      "expected_usd": null
+    },
+    {
+      "label": "zero",
+      "input": {
+        "model": "gpt-6.2-sol",
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "expected_usd": 0
+    },
+    {
+      "label": "long_context",
+      "input": {
+        "model": "gpt-6.2-sol",
+        "inputTokens": 300000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000,
+        "requestScoped": false
+      },
+      "expected_usd": 0.6024
+    },
+    {
+      "label": "long_context",
+      "input": {
+        "model": "gpt-6.2-sol",
+        "inputTokens": 300000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000,
+        "requestScoped": true
+      },
+      "expected_usd": 1.2038
+    },
+    {
+      "label": "ordinary",
+      "input": {
+        "model": "gpt-6.3-astra",
+        "inputTokens": 1000,
+        "outputTokens": 200
+      },
+      "expected_usd": 0.016
+    },
+    {
+      "label": "cache_read",
+      "input": {
+        "model": "gpt-6.3-astra",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000
+      },
+      "expected_usd": 0.0176
+    },
+    {
+      "label": "cache_write",
+      "input": {
+        "model": "gpt-6.3-astra",
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheCreationTokens": 500
+      },
+      "expected_usd": null
+    },
+    {
+      "label": "zero",
+      "input": {
+        "model": "gpt-6.3-astra",
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "expected_usd": 0
+    },
+    {
+      "label": "long_context",
+      "input": {
+        "model": "gpt-6.3-astra",
+        "inputTokens": 300000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000,
+        "requestScoped": false
+      },
+      "expected_usd": 2.4096
+    },
+    {
+      "label": "long_context",
+      "input": {
+        "model": "gpt-6.3-astra",
+        "inputTokens": 300000,
+        "outputTokens": 200,
+        "cacheReadTokens": 4000,
+        "requestScoped": true
+      },
+      "expected_usd": 4.8152
     },
     {
       "label": "ordinary",
