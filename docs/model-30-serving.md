@@ -238,6 +238,17 @@ When **no** route fits the budget, the router still answers (HOK-3127). It drops
 
 In offline evaluation (`scripts/model_30/evaluate_technical_task_router.py`), each benchmark row records `budget_exceeded`. The task-router scorers treat a flagged row as infeasible even when the historical run fit the budget, so it fails `success_under_budget/v1` and every v2 component. `technical_task_router.over_budget_recommendation_rate/v1` and the report's `over_budget_counts` (per scenario) show how often this happened.
 
+### Route estimator (`coder_gated`)
+
+Each model version stores its success estimator, chosen with `register_technical_task_router.py --estimator`. The default is still `legacy`, so deploying this code does not change a registered model. Under `coder_gated`:
+
+- A route's success estimate is its coder's (the reviewer's, or else the planner's, when nothing is coded). A strong planner cannot hide a weak coder.
+- The estimate is the plain success rate over all of the model's outcomes, with a 45-day half-life, then adjusted by its results on similar tasks. Quality scores are not blended in, and tied neighbors are picked by recency, not by outcome.
+- `lowest_cost` takes the cheapest coder within 10 points of the best proven coder in the pool. A coder is proven after 10 outcomes; unproven coders are used only when no allowed coder is proven. If none passes, the most successful route wins, not the cheapest.
+- `estimated_success_under_budget` is then a success rate. The budget is enforced only by the `max_cost_usd` filter.
+
+**Before promoting a `coder_gated` version:** estimates are lower because they are closer to reality (about 0.35-0.45 for most coders in late 2026). Wavemill re-asks `highest_reliability` routes below its `router.escalation.expectedSuccessFloor` (default 0.5) with the chosen coder removed. Lower that floor first, or most of those tasks will lose their best coder.
+
 ### Candidate-pool resolution
 
 Each role's pool comes from its role-specific list, or from `routing.available_models` when that list is absent. Every requested id is resolved in this order:

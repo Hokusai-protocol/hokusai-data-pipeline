@@ -27,6 +27,10 @@ python scripts/model_30/build_router_corpus.py \
 Pass `--prices-output` to `register_technical_task_router.py --router-prices`. The price table comes
 from Hokusai's own rates (`configs/model_30_token_prices.v1.json`, the catalog, pinned OpenRouter).
 
+Contributions without routing evidence are dropped and counted in the report as `dropped_contributions`:
+`non_ranking` (single-model pool, which is what test submissions look like) and `no_outcome` (success
+unknown; a blank label would train as a failure).
+
 `cost_status` decides whether a row trains cost: `priced` (repriced from tokens), `recorded_total`
 (frozen pre-May 2026 history: harness-recorded total, no tokens), `unpriced_model`, `coverage_partial`,
 `no_token_evidence`. Rows outside the trusted set keep their success label and lose their cost labels.

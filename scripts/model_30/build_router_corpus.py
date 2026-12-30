@@ -165,6 +165,29 @@ def select_rows(
     return sorted(selected, key=lambda r: str(r.get("observed_at") or ""))
 
 
+def trainable_rows(
+    records: Iterable[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Drop contributions that carry no routing evidence; count them by reason.
+
+    ``non_ranking``: intake marked the row as having a single-model pool (test
+    submissions look like this), so it says nothing about choosing a model.
+    ``no_outcome``: success is unknown, and a blank label would train as a failure.
+    """
+    kept: list[dict[str, Any]] = []
+    dropped: Counter[str] = Counter()
+    for record in records:
+        if source_kind(record) != LEGACY_SOURCE_KIND:
+            if record.get("fidelity_tier") == "non_ranking":
+                dropped["non_ranking"] += 1
+                continue
+            if record.get("success") is None:
+                dropped["no_outcome"] += 1
+                continue
+        kept.append(record)
+    return kept, dict(dropped)
+
+
 def build_corpus(
     records: list[dict[str, Any]],
     *,
@@ -268,13 +291,14 @@ def main(argv: list[str] | None = None) -> int:
         read_canonical_rows(args.canonical),
         pinned=set(args.freeze_id) if args.freeze_id else None,
     )
-    records = select_rows(
+    selected = select_rows(
         stored,
         start=args.start,
         end=args.end,
         sources=set(args.source) if args.source else None,
         contributors=set(args.contributor) if args.contributor else None,
     )
+    records, dropped = trainable_rows(selected)
     report = build_corpus(
         records,
         output=output,
@@ -294,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     report["legacy_freezes"] = freezes
+    report["dropped_contributions"] = dropped
     report["filters"] = {
         "start": args.start,
         "end": args.end,
@@ -305,7 +330,14 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
     summary = {
-        k: report[k] for k in ("canonical_rows", "output_rows", "by_source", "legacy_freezes")
+        k: report[k]
+        for k in (
+            "canonical_rows",
+            "output_rows",
+            "by_source",
+            "dropped_contributions",
+            "legacy_freezes",
+        )
     }
     print(json.dumps(summary))  # noqa: T201
     return 0
